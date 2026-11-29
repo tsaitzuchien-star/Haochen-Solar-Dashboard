@@ -929,11 +929,17 @@ class HeaterAuto:
         now_dt = dt.datetime.now(TW)
         today, now = str(now_dt.date()), time.time()
         if self.st.get("date") != today:
-            self.st = {"date": today, "minutes": 0, "auto_on": False}
+            self.st = {"date": today, "minutes": 0, "auto_on": False, "fresh": True}
             self.save()
         on = self.read()
         if on is None:
             return
+        # 換日時熱水器還開著 (前一天沒關成、或紀錄被清掉後被當成手動)：改由自動控制接手，照規則在 16:30 / 電不夠時關
+        # (11/16 清掉紀錄後被當成手動開，連續開了 13 天沒人關)
+        if self.st.pop("fresh", False) and on:
+            self.st.update(auto_on=True, mode="surplus", changed=now)
+            self.line("♨️ 熱水器從前一天一直開著，今天改由自動控制接手：16:30、電池低於 90% 或電池放電時會自動關。")
+            self.save()
         self.away = today in self._away_dates()
         if self.away:                                 # 外出日 (pi/heater_away.json)：不自動加熱；自動開著的關掉
             if on and self.st.get("auto_on") and self.switch(False):
