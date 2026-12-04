@@ -596,6 +596,8 @@ class AutoCalib:
                 self.st["done"] = today
                 self.save()
             self.pending = {"t": time.time(), "before": self.before}
+            self.st["last_write"] = time.time()             # 給熱水器判斷：之後 1 小時電量下降是重算造成的
+            self.save()
             self.line(f"🔧 偵測到假滿（{why}），已自動用藍牙對電池 {self.pack} 重新寫入容量 {self.cap} Ah。\n"
                       f"5 分鐘後用 RS485 確認 SOC 是否重算、設定是否正常，並回報充電狀況。")
         else:
@@ -912,6 +914,14 @@ class HeaterAuto:
                           "（開關可能離線；之後每小時再試一次，3 小時內不再重複通知）")
             return False
 
+    def calib_recent(self, now):
+        """1 小時內有自動校正寫入 (pi/calib_state.json 的 last_write)。"""
+        try:
+            with open(CALIB_STATE) as f:
+                return now - float(json.load(f).get("last_write") or 0) < 3600
+        except (OSError, ValueError, TypeError):
+            return False
+
     def _away_dates(self):
         try:
             with open(os.path.join(HERE, "heater_away.json"), encoding="utf-8") as f:
@@ -984,7 +994,8 @@ class HeaterAuto:
             why = "保底加熱 1 小時完成"
         elif hm >= 16.5:
             why = "已經 16:30"
-        elif self.st.get("mode") == "surplus" and soc is not None and soc < self.OFF_SOC:
+        elif (self.st.get("mode") == "surplus" and soc is not None and soc < self.OFF_SOC
+              and not self.calib_recent(now)):            # 自動校正後 1 小時：電量下降是 SOC 重算，不是真的沒電
             why = f"電池降到 {soc}%"
         elif self.st.get("mode") == "surplus" and self.dis_since and now - self.dis_since >= 300:
             why = f"太陽能不夠、電池放電 {dis_kw:.1f} kW 已經 5 分鐘"
