@@ -965,7 +965,8 @@ def home_authed():
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_house_render(gist_id, token, night):
-    """擬真房子圖若不放公開 repo，就放在同一個私人 Gist（house_render.jpg.b64 / house_render_night.jpg.b64，內容是 base64 文字）。"""
+    """擬真房子圖不放公開 repo，放在另一個 secret Gist（Streamlit secret HOUSE_GIST_ID；檔名 house_render.jpg.b64 /
+    house_render_night.jpg.b64，內容是 base64 文字）。不放進 solar_live.json 那個 Gist，免得每分鐘抓即時資料都要多下載 2 MB。"""
     if not (gist_id and token):
         return None
     try:
@@ -1027,7 +1028,7 @@ def overview_data():
 with tab_ov:
     _ov = overview_data()
     if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
-        _ov["house_img_b64"] = load_house_render(_live_gid, _live_tok, _ov["night"])
+        _ov["house_img_b64"] = load_house_render(get_secret("HOUSE_GIST_ID"), _live_tok, _ov["night"])
     components.html(home_overview.render(_ov), height=1080, scrolling=True)
 
 with tab_home:
