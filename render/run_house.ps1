@@ -1,4 +1,4 @@
-# 南投家數位孿生外觀渲染 — 5090 工作站
+﻿# 南投家數位孿生外觀渲染 — 5090 工作站
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File run_house.ps1 -Stage test|full
 param([ValidateSet("test","full")][string]$Stage = "test")
 $ErrorActionPreference = "Stop"

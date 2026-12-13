@@ -49,7 +49,7 @@ col = bpy.data.collections.new("House"); scn.collection.children.link(col)
 def link(o):
     col.objects.link(o); return o
 
-def box(name, x0, y0, z0, x1, y1, z1, mat=None, bevel=0.0):
+def box(name, x0, y0, z0, x1, y1, z1, mat=None, bevel=0.006):
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -126,7 +126,27 @@ def M_tile(name="外牆磁磚", color=(0.86, 0.86, 0.84, 1), grout=(0.55, 0.56, 
     mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"
     nt.links.new(gt.outputs[0], mix.inputs["Factor"])
     nt.links.new(br.outputs["Color"], mix.inputs[6]); nt.links.new(br2.outputs["Color"], mix.inputs[7])
-    nt.links.new(mix.outputs[2], b.inputs["Base Color"])
+    # 髒污：雨痕（垂直拉長雜訊）+ 牆腳變暗
+    gn = nt.nodes.new("ShaderNodeTexNoise"); gn.inputs["Scale"].default_value = 2.5
+    gn.inputs["Detail"].default_value = 10.0
+    gm = nt.nodes.new("ShaderNodeMapping"); gm.inputs["Scale"].default_value = (6.0, 6.0, 0.4)
+    nt.links.new(tc.outputs["Object"], gm.inputs["Vector"]); nt.links.new(gm.outputs[0], gn.inputs["Vector"])
+    gr = nt.nodes.new("ShaderNodeMapRange"); gr.inputs["From Min"].default_value = 0.45; gr.inputs["From Max"].default_value = 0.75
+    nt.links.new(gn.outputs["Fac"], gr.inputs["Value"])
+    zz = nt.nodes.new("ShaderNodeMapRange"); zz.inputs["From Min"].default_value = 0.0; zz.inputs["From Max"].default_value = 1.2
+    zz.inputs["To Min"].default_value = 0.55; zz.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep.outputs[2], zz.inputs["Value"])
+    gsum = nt.nodes.new("ShaderNodeMath"); gsum.operation = "ADD"; gsum.use_clamp = True
+    nt.links.new(gr.outputs["Result"], gsum.inputs[0]); nt.links.new(zz.outputs["Result"], gsum.inputs[1])
+    gk = nt.nodes.new("ShaderNodeMath"); gk.operation = "MULTIPLY"; gk.inputs[1].default_value = 0.35
+    nt.links.new(gsum.outputs[0], gk.inputs[0])
+    dirt = nt.nodes.new("ShaderNodeMix"); dirt.data_type = "RGBA"
+    dirt.inputs[7].default_value = (0.30, 0.29, 0.26, 1)
+    nt.links.new(gk.outputs[0], dirt.inputs["Factor"]); nt.links.new(mix.outputs[2], dirt.inputs[6])
+    nt.links.new(dirt.outputs[2], b.inputs["Base Color"])
+    rr = nt.nodes.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.16; rr.inputs["To Max"].default_value = 0.55
+    nt.links.new(gk.outputs[0], rr.inputs["Value"]); rr.inputs["From Max"].default_value = 0.35
+    nt.links.new(rr.outputs["Result"], b.inputs["Roughness"])
     mixf = nt.nodes.new("ShaderNodeMix"); mixf.data_type = "FLOAT"
     nt.links.new(gt.outputs[0], mixf.inputs["Factor"])
     nt.links.new(br.outputs["Fac"], mixf.inputs[2]); nt.links.new(br2.outputs["Fac"], mixf.inputs[3])
@@ -135,7 +155,7 @@ def M_tile(name="外牆磁磚", color=(0.86, 0.86, 0.84, 1), grout=(0.55, 0.56, 
     inv = nt.nodes.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0
     nt.links.new(mixf.outputs[0], inv.inputs[1]); nt.links.new(inv.outputs[0], bump.inputs["Height"])
     nt.links.new(bump.outputs[0], b.inputs["Normal"])
-    setin(b, "Roughness", 0.22); setin(b, ["Coat Weight", "Clearcoat"], 0.15)
+    setin(b, ["Coat Weight", "Clearcoat"], 0.15)
     return m
 
 def M_corrugated(name, color, axis=0, pitch=0.076, rough=0.38, metal=0.55):
@@ -241,8 +261,15 @@ steel   = M_simple("不鏽鋼", (0.72, 0.73, 0.75, 1), rough=0.18, metal=1.0)
 white   = M_simple("白色烤漆", (0.90, 0.90, 0.88, 1), rough=0.35)
 grille  = M_simple("白鐵窗", (0.92, 0.92, 0.92, 1), rough=0.3, metal=0.6)
 glass_e = (1.0, 0.72, 0.42, 1)
-glass   = M_simple("窗玻璃", (0.05, 0.07, 0.08, 1), rough=0.03, metal=0.0, trans=0.0,
-                   emit=glass_e if NIGHT else None, emit_str=2.2 if NIGHT else 0.0)
+glass   = M_simple("窗玻璃", (0.80, 0.86, 0.88, 1), rough=0.02, metal=0.0, trans=1.0, ior=1.5)
+room_w  = M_simple("室內牆", (0.80, 0.74, 0.64, 1), rough=0.8,
+                   emit=glass_e if NIGHT else None, emit_str=0.9 if NIGHT else 0.0)
+room_f  = M_simple("室內木地板", (0.32, 0.20, 0.11, 1), rough=0.45)
+curtain = M_simple("窗簾", (0.78, 0.76, 0.70, 1), rough=0.9, trans=0.0,
+                   emit=glass_e if NIGHT else None, emit_str=1.4 if NIGHT else 0.0)
+leaf    = M_simple("植栽", (0.06, 0.20, 0.05, 1), rough=0.6)
+pot     = M_simple("紅色花盆", (0.45, 0.05, 0.03, 1), rough=0.4)
+asph    = M_simple("柏油路", (0.06, 0.06, 0.065, 1), rough=0.85)
 dark    = M_simple("室內暗面", (0.03, 0.03, 0.035, 1), rough=0.9,
                    emit=glass_e if NIGHT else None, emit_str=0.6 if NIGHT else 0.0)
 shutter = M_corrugated("鐵捲門", (0.55, 0.56, 0.57, 1), axis=2, pitch=0.08, rough=0.35, metal=0.8)
@@ -393,6 +420,49 @@ for side in (+1, -1):
 
 # 屋頂設備：4F 太陽能機房冷氣室外機
 box("機房冷氣", W - 1.1, y0 - 0.95, z0, W - 0.25, y0 - 0.45, z0 + 0.62, acm, bevel=0.02)
+
+# ---------------------------------------------------------------- 窗後室內（讓玻璃看得到深度）
+def room(tag, x0, x1, z0, z1, ydepth=3.0, y_glass=0.16):
+    box(f"{tag}_後牆", x0, y_glass + ydepth, z0, x1, y_glass + ydepth + 0.05, z1, room_w)
+    box(f"{tag}_天花", x0, y_glass, z1 - 0.02, x1, y_glass + ydepth, z1, room_w)
+    box(f"{tag}_地板", x0, y_glass, z0, x1, y_glass + ydepth, z0 + 0.02, room_f)
+    box(f"{tag}_左", x0, y_glass, z0, x0 + 0.05, y_glass + ydepth, z1, room_w)
+    box(f"{tag}_右", x1 - 0.05, y_glass, z0, x1, y_glass + ydepth, z1, room_w)
+    # 半拉窗簾、櫃子
+    box(f"{tag}_簾", x0 + 0.05, y_glass + 0.25, z0 + 0.1, x0 + (x1 - x0) * 0.32, y_glass + 0.32, z1 - 0.1, curtain)
+    box(f"{tag}_櫃", x1 - 1.4, y_glass + ydepth - 0.6, z0, x1 - 0.2, y_glass + ydepth, z0 + 0.9, room_f)
+    if NIGHT:
+        L = bpy.data.lights.new(f"{tag}_燈", "POINT"); L.energy = 60; L.color = (1.0, 0.75, 0.5); L.shadow_soft_size = 0.3
+        lo = bpy.data.objects.new(L.name, L); scn.collection.objects.link(lo)
+        lo.location = ((x0 + x1) / 2, y_glass + ydepth * 0.6, z1 - 0.4)
+room("2F室內", 0.0, W, Z2 + 0.02, Z3 - 0.2)
+room("3F室內", 0.0, W, Z3 + 0.14, ZR - 0.2)
+room("4F室內", 0.1, W - 0.1, z0, ze - 0.05, ydepth=2.5, y_glass=y0 + 0.08)
+
+# 雨水管、簷槽
+cyl("雨水管", W - 0.1, -0.1, 0, ZR + PARA, 0.04, steel, verts=12)
+box("簷槽", -0.15, y0 - ov - 0.12, ze - ov * RISE / (ym - y0) - 0.12, W + 0.15, y0 - ov, ze - ov * RISE / (ym - y0), steel)
+
+# 植栽：右側紅花盆 + 左側灌木與樹（程序化葉團）
+def bush(name, x, y, z, r, n=7, seed=0):
+    import random; rnd = random.Random(seed)
+    for i in range(n):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r * rnd.uniform(0.55, 1.0),
+            location=(x + rnd.uniform(-r, r) * 0.7, y + rnd.uniform(-r, r) * 0.7, z + rnd.uniform(0, r) * 0.9))
+        o = bpy.context.active_object
+        for c in o.users_collection: c.objects.unlink(o)
+        link(o); o.name = f"{name}{i}"; o.data.materials.append(leaf)
+        tx = bpy.data.textures.new(f"{name}{i}_t", "VORONOI"); tx.noise_scale = 0.12
+        d = o.modifiers.new("d", "DISPLACE"); d.texture = tx; d.strength = r * 0.35
+        bpy.ops.object.select_all(action="DESELECT")
+        for p in o.data.polygons: p.use_smooth = True
+cyl("花盆", W + 0.0, -0.6, 0, 0.55, 0.28, pot, verts=24)
+bush("盆栽", W + 0.0, -0.6, 0.75, 0.32, n=5, seed=3)
+bush("左灌木", -1.0, -1.2, 0.35, 0.6, n=7, seed=7)
+cyl("樹幹", -4.2, 4.0, 0, 3.4, 0.12, M_simple("樹皮", (0.12, 0.08, 0.05, 1), rough=0.9), verts=10)
+bush("樹冠", -4.2, 4.0, 3.8, 1.6, n=10, seed=11)
+box("道路", -12, -14, 0.0, 18, -CAN_D - 0.4, 0.02, asph, bevel=0)
+box("路緣", -12, -CAN_D - 0.4, 0.0, 18, -CAN_D, 0.12, M_simple("路緣石", (0.5, 0.5, 0.48, 1), rough=0.8), bevel=0.01)
 
 # ---------------------------------------------------------------- 鄰房幽靈量體（不畫細節）
 box("鄰房左", -W - 0.25, -0.5, 0, -0.25, D, ZR + 0.9, ghost)
