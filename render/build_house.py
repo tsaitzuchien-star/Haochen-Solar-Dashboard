@@ -24,6 +24,7 @@ ap.add_argument("--frames", type=int, default=240)
 ap.add_argument("--out", default=os.path.join(os.getcwd(), "out"))
 ap.add_argument("--cpu", action="store_true", help="force CPU (testing only)")
 ap.add_argument("--save-blend", action="store_true")
+ap.add_argument("--cam", default="main", choices=["main", "car"], help="car = 檢查車子的近景")
 A = ap.parse_args(argv)
 os.makedirs(A.out, exist_ok=True)
 NIGHT = A.variant == "night"
@@ -299,7 +300,7 @@ box("1F 內牆", 0, 4.5, 0, W, 4.7, F1, dark)
 box("1F 地坪", 0, -CAN_D, 0, W, D, 0.06, M_tile("車庫地磚", (0.33, 0.30, 0.28, 1), (0.2, 0.2, 0.2, 1), 0.6))
 box("1F 柱左", 0, -0.1, 0, 0.35, 0.3, F1, tile)
 box("1F 柱右", W - 0.35, -0.1, 0, W, 0.3, F1, tile)
-box("鐵捲門", 0.4, 0.05, 1.5, 3.55, 0.12, F1 - 0.2, shutter)
+box("鐵捲門", 0.4, 0.05, 2.5, 3.55, 0.12, F1 - 0.2, shutter)
 box("鐵捲門箱", 0.35, -0.05, F1 - 0.25, 3.6, 0.2, F1 - 0.05, steel)
 box("側門", 3.75, 0.0, 0.05, W - 0.4, 0.08, 2.5, steel, bevel=0.01)
 for k in range(6):
@@ -464,6 +465,77 @@ bush("樹冠", -4.2, 4.0, 3.8, 1.6, n=10, seed=11)
 box("道路", -12, -14, 0.0, 18, -CAN_D - 0.4, 0.02, asph, bevel=0)
 box("路緣", -12, -CAN_D - 0.4, 0.0, 18, -CAN_D, 0.12, M_simple("路緣石", (0.5, 0.5, 0.48, 1), rough=0.8), bevel=0.01)
 
+# ---------------------------------------------------------------- 白色小車（通用掀背車造型；不畫車牌、不畫廠牌標誌）
+paint = M_simple("白色車漆", (0.88, 0.89, 0.90, 1), rough=0.25)
+setin(paint.node_tree.nodes.get("Principled BSDF"), ["Coat Weight", "Clearcoat"], 1.0)
+setin(paint.node_tree.nodes.get("Principled BSDF"), ["Coat Roughness", "Clearcoat Roughness"], 0.03)
+cglass = M_simple("車窗", (0.02, 0.025, 0.03, 1), rough=0.03)
+setin(cglass.node_tree.nodes.get("Principled BSDF"), ["Coat Weight", "Clearcoat"], 1.0)
+tire = M_simple("輪胎", (0.02, 0.02, 0.02, 1), rough=0.8)
+rim = M_simple("輪框", (0.6, 0.62, 0.65, 1), rough=0.25, metal=1.0)
+blk = M_simple("黑色飾條", (0.015, 0.015, 0.015, 1), rough=0.5)
+hl = M_simple("頭燈", (0.9, 0.9, 0.95, 1), rough=0.05,
+              emit=(1.0, 0.97, 0.9, 1) if NIGHT else None, emit_str=3.0 if NIGHT else 0.0)
+tl = M_simple("尾燈", (0.5, 0.02, 0.02, 1), rough=0.1)
+
+def car(cx, yf, L=3.84, Wd=1.735, H=1.50):
+    """yf：車頭 y（車頭朝 -y，對著路）"""
+    yb = yf + L
+    def shaped(name, prof, mat, x0, x1, sub=1, bev=0.08):
+        # prof: list of (y, zlow, ztop) 側面輪廓 → 擠出成實體，倒角後細分
+        bm = bmesh.new(); rows = []
+        for y, zl, zt in prof:
+            rows.append([bm.verts.new((x, y, z)) for x, z in ((x0, zl), (x1, zl), (x1, zt), (x0, zt))])
+        for a_, b_ in zip(rows, rows[1:]):
+            for i in range(4):
+                bm.faces.new([a_[i], a_[(i + 1) % 4], b_[(i + 1) % 4], b_[i]])
+        bm.faces.new(list(reversed(rows[0]))); bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        o = link(bpy.data.objects.new(name, me)); me.materials.append(mat)
+        if bev:
+            m = o.modifiers.new("bev", "BEVEL"); m.width = bev; m.segments = 4; m.limit_method = "ANGLE"
+        if sub:
+            m = o.modifiers.new("sub", "SUBSURF"); m.levels = sub; m.render_levels = sub
+        for pgn in o.data.polygons: pgn.use_smooth = True
+        return o
+    x0, x1 = cx - Wd / 2, cx + Wd / 2
+    # 車身下半（短車頭、高腰線的小掀背）
+    shaped("車身", [(yf, 0.32, 0.66), (yf + 0.15, 0.24, 0.84), (yf + 0.85, 0.22, 0.95), (yb - 0.45, 0.22, 0.98),
+                    (yb - 0.06, 0.26, 0.98), (yb, 0.36, 0.86)], paint, x0, x1, sub=1, bev=0.12)
+    # 車艙（白色車頂 + 黑色車窗貼在外側）
+    ci0, ci1 = x0 + 0.10, x1 - 0.10
+    pw = [(yf + 1.00, 0.90, 0.96), (yf + 1.85, 0.90, H - 0.02), (yb - 0.38, 0.90, H), (yb - 0.12, 0.90, 1.06)]
+    shaped("車艙", pw, paint, ci0, ci1, sub=1, bev=0.06)
+    def winpoly(name, pts):
+        poly(name, pts, [tuple(range(len(pts)))], cglass, 0.004)
+    for xx, flip in ((ci0 - 0.012, True), (ci1 + 0.012, False)):
+        pts = [(xx, yf + 1.20, 1.00), (xx, yf + 1.88, H - 0.10), (xx, yb - 0.45, H - 0.09), (xx, yb - 0.22, 1.02)]
+        winpoly("側窗", list(reversed(pts)) if flip else pts)
+    # 前擋、後擋：沿斜面外推 1 cm
+    def slant(name, ya, za, yb_, zb, xa, xb):
+        ny, nz = -(zb - za), (yb_ - ya); ln = math.hypot(ny, nz); ny, nz = ny / ln * 0.012, nz / ln * 0.012
+        winpoly(name, [(xa, ya + ny, za + nz), (xb, ya + ny, za + nz), (xb, yb_ + ny, zb + nz), (xa, yb_ + ny, zb + nz)])
+    slant("前擋", yf + 1.08, 1.00, yf + 1.80, H - 0.06, ci0 + 0.06, ci1 - 0.06)
+    slant("後擋", yb - 0.14, 1.10, yb - 0.36, H - 0.06, ci1 - 0.08, ci0 + 0.08)
+    # 車輪
+    for wy in (yf + 0.62, yb - 0.60):
+        for wx, sgn in ((x0 + 0.02, -1), (x1 - 0.02, 1)):
+            t = cyl("輪胎", 0, 0, 0, 0.195, 0.29, tire, verts=32)
+            t.rotation_euler = (0, math.pi / 2, 0); t.location = (wx, wy, 0.29)
+            r = cyl("輪框", 0, 0, 0, 0.2, 0.20, rim, verts=24)
+            r.rotation_euler = (0, math.pi / 2, 0); r.location = (wx + sgn * 0.005, wy, 0.29)
+    # 頭燈、尾燈、水箱罩（無標誌）、保險桿下飾條
+    for sx in (x0 + 0.18, x1 - 0.48):
+        box("頭燈", sx, yf + 0.06, 0.70, sx + 0.30, yf + 0.22, 0.80, hl, bevel=0.03)
+        box("尾燈", sx, yb - 0.08, 0.70, sx + 0.30, yb + 0.01, 0.92, tl, bevel=0.02)
+    box("水箱罩", cx - 0.42, yf - 0.02, 0.42, cx + 0.42, yf + 0.08, 0.58, blk, bevel=0.03)
+    box("後照鏡L", x0 - 0.12, yf + 1.85, 0.98, x0 + 0.02, yf + 1.98, 1.08, paint, bevel=0.02)
+    box("後照鏡R", x1 - 0.02, yf + 1.85, 0.98, x1 + 0.12, yf + 1.98, 1.08, paint, bevel=0.02)
+    if NIGHT:
+        pass
+car(1.95, -3.72)
+
 # ---------------------------------------------------------------- 鄰房幽靈量體（不畫細節）
 box("鄰房左", -W - 0.25, -0.5, 0, -0.25, D, ZR + 0.9, ghost)
 box("鄰房右", W + 0.25, -0.5, 0, 2 * W + 0.25, D, ZR + 0.9 + 3.0, ghost)
@@ -540,6 +612,8 @@ if A.variant == "turntable":
                         for k in f.keyframe_points: k.interpolation = "LINEAR"
     except Exception:
         pass
+elif A.cam == "car":
+    co.location = (W / 2 - 5.5, -9.5, 2.2); target.location = (1.95, -1.8, 0.7); cam.dof.use_dof = False
 else:
     co.location = (W / 2 - 14.0, -17.5, 20.5)
 
