@@ -966,12 +966,18 @@ def home_authed():
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_house_render(gist_id, token, night):
     """擬真房子圖不放公開 repo，放在另一個 secret Gist（Streamlit secret HOUSE_GIST_ID；檔名 house_render.jpg.b64 /
-    house_render_night.jpg.b64，內容是 base64 文字）。不放進 solar_live.json 那個 Gist，免得每分鐘抓即時資料都要多下載 2 MB。"""
-    if not (gist_id and token):
+    house_render_night.jpg.b64，內容是 base64 文字）。沒設 HOUSE_GIST_ID 時，自動在 GIST_TOKEN 帳號的 Gist 裡找。不放進 solar_live.json 那個 Gist，免得每分鐘抓即時資料都要多下載 2 MB。"""
+    if not token:
         return None
+    H = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     try:
-        r = requests.get(f"https://api.github.com/gists/{gist_id}", timeout=10,
-                         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+        if not gist_id:   # 沒設 HOUSE_GIST_ID：在同一帳號的 Gist 裡找含 house_render.jpg.b64 的那個
+            r = requests.get("https://api.github.com/gists?per_page=100", timeout=10, headers=H)
+            r.raise_for_status()
+            gist_id = next((g["id"] for g in r.json() if "house_render.jpg.b64" in (g.get("files") or {})), None)
+            if not gist_id:
+                return None
+        r = requests.get(f"https://api.github.com/gists/{gist_id}", timeout=10, headers=H)
         r.raise_for_status()
         files = r.json()["files"]
         for name in (["house_render_night.jpg.b64"] if night else []) + ["house_render.jpg.b64"]:
@@ -1026,10 +1032,13 @@ def overview_data():
 
 
 with tab_ov:
-    _ov = overview_data()
-    if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
-        _ov["house_img_b64"] = load_house_render(get_secret("HOUSE_GIST_ID"), _live_tok, _ov["night"])
-    components.html(home_overview.render(_ov), height=1080, scrolling=True)
+    try:
+        _ov = overview_data()
+        if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
+            _ov["house_img_b64"] = load_house_render(get_secret("HOUSE_GIST_ID"), _live_tok, _ov["night"])
+        components.html(home_overview.render(_ov), height=1080, scrolling=True)
+    except Exception as _e:   # 新分頁出錯不能拖垮其他分頁
+        st.warning(f"家庭總覽暫時無法顯示：{_e}")
 
 with tab_home:
     _authed = home_authed()
