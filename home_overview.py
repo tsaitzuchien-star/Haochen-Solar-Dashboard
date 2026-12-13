@@ -14,8 +14,13 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RENDER_PATH = os.path.join(HERE, "assets", "house_render.jpg")
+RENDER_NIGHT_PATH = os.path.join(HERE, "assets", "house_render_night.jpg")
 
 # 標籤指到房子哪裡 (left %, top %)；擬真圖換上後依圖調整
+# 擬真渲染圖（render/build_house.py 的固定機位，16:10）上的位置
+CALLOUT_POS_RENDER = {
+    "pv": (45, 21), "batt": (58, 30), "heater": (51, 63), "grid": (65, 80), "load": (57, 47),
+}
 CALLOUT_POS = {
     "pv": (52, 16),       # 4F 鐵皮屋人字屋頂兩坡太陽能板
     "batt": (59, 27),     # 4F 太陽能機房 (逆變器、電池)
@@ -71,6 +76,8 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Noto Sans TC","
 .mid{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
 .house{position:relative;min-height:330px;overflow:hidden;padding:0;background:linear-gradient(#0b1420,#102a24)}
 .house img,.house svg.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.house.r{container-type:size;height:420px}
+.house .stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100cqw,160cqh);height:min(100cqh,62.5cqw)}
 .co{position:absolute;transform:translate(-50%,-100%);text-align:center;pointer-events:none}
 .co .b{font-size:13px;font-weight:600;padding:3px 9px;border-radius:8px;background:rgba(6,12,10,.72);
   border:1px solid rgba(255,255,255,.14);white-space:nowrap;backdrop-filter:blur(6px)}
@@ -103,6 +110,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Noto Sans TC","
   .mid{grid-template-columns:1fr}
   .trow{grid-template-columns:1fr 1fr}
   .house{min-height:300px}
+  .house.r{height:62vw;min-height:0}
   .co .b small{display:none}
   .co .b{font-size:12px}
 }
@@ -190,8 +198,8 @@ def _house_svg(night):
 </svg>"""
 
 
-def _callout(key, value, label, color):
-    x, y = CALLOUT_POS[key]
+def _callout(key, value, label, color, pos=None):
+    x, y = (pos or CALLOUT_POS)[key]
     return (f'<div class="co" style="left:{x}%;top:{y}%"><div class="b" style="color:{color}">{value}<small>{_e(label)}</small></div>'
             f'<div class="ln"></div><div class="dot" style="background:{color};color:{color}"></div></div>')
 
@@ -277,18 +285,25 @@ def render(d):
   </div></div>"""
 
     # 房子
-    if os.path.exists(RENDER_PATH):
-        with open(RENDER_PATH, "rb") as fh:
+    night = d.get("night", False)
+    local = RENDER_NIGHT_PATH if night and os.path.exists(RENDER_NIGHT_PATH) else RENDER_PATH
+    has_render = bool(d.get("house_img_b64")) or os.path.exists(local)
+    if d.get("house_img_b64"):          # 私人 Gist 來的擬真圖（只給家人連結看）
+        art = f'<img src="data:image/jpeg;base64,{d["house_img_b64"]}" alt="">'
+    elif os.path.exists(local):
+        with open(local, "rb") as fh:
             art = f'<img src="data:image/jpeg;base64,{base64.b64encode(fh.read()).decode()}" alt="">'
     else:
         art = _house_svg(d.get("night", False))
-    co = (_callout("pv", f"{pv_v} {pv_u}", f"屋頂太陽能 {d['kwp']:g} kWp" if d.get("kwp") else "屋頂太陽能", C_PV)
-          + _callout("batt", f"{soc if soc is not None else '—'}%", f"4F 電池 · {bt_word}", C_BAT)
-          + (_callout("heater", "加熱中" if heater and "加熱" in heater else "熱水器", "2F 儲熱熱水器", "#FB923C") if heater else "")
-          + _callout("grid", f"{gr_v} {gr_u}", "台電", C_GRID)
-          + _callout("load", f"{ld_v} {ld_u}", "全屋用電", C_LOAD))
-    note = d.get("house_note") or ("示意圖 · 擬真房子圖待 5090 算圖" if not os.path.exists(RENDER_PATH) else "")
-    house = (f'<div class="glass house">{art}{co}'
+    P = CALLOUT_POS_RENDER if has_render else None
+    co = (_callout("pv", f"{pv_v} {pv_u}", f"屋頂太陽能 {d['kwp']:g} kWp" if d.get("kwp") else "屋頂太陽能", C_PV, P)
+          + _callout("batt", f"{soc if soc is not None else '—'}%", f"4F 電池 · {bt_word}", C_BAT, P)
+          + (_callout("heater", "加熱中" if heater and "加熱" in heater else "熱水器", "2F 儲熱熱水器", "#FB923C", P) if heater else "")
+          + _callout("grid", f"{gr_v} {gr_u}", "台電", C_GRID, P)
+          + _callout("load", f"{ld_v} {ld_u}", "全屋用電", C_LOAD, P))
+    note = d.get("house_note") or ("" if has_render else "示意圖")
+    house = ((f'<div class="glass house r"><div class="stage">{art}{co}</div>' if has_render
+              else f'<div class="glass house">{art}{co}')
              + (f'<div class="hnote"><span>{_e(note)}</span></div>' if note else "") + "</div>")
 
     def kv(val, unit, label, color="#F9FAFB"):

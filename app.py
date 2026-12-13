@@ -963,6 +963,27 @@ def home_authed():
 
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_house_render(gist_id, token, night):
+    """擬真房子圖若不放公開 repo，就放在同一個私人 Gist（house_render.jpg.b64 / house_render_night.jpg.b64，內容是 base64 文字）。"""
+    if not (gist_id and token):
+        return None
+    try:
+        r = requests.get(f"https://api.github.com/gists/{gist_id}", timeout=10,
+                         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+        r.raise_for_status()
+        files = r.json()["files"]
+        for name in (["house_render_night.jpg.b64"] if night else []) + ["house_render.jpg.b64"]:
+            f = files.get(name)
+            if f:
+                txt = f["content"] if not f.get("truncated") else requests.get(
+                    f["raw_url"], timeout=20, headers={"Authorization": f"Bearer {token}"}).text
+                return "".join(txt.split())
+    except Exception:
+        return None
+    return None
+
+
 def overview_data():
     """家庭總覽要的數字：全部沿用上面主畫面算好的值 (同一套口徑)，這裡只是收集起來。"""
     clim = (live or {}).get("climate") or {}
@@ -1004,7 +1025,10 @@ def overview_data():
 
 
 with tab_ov:
-    components.html(home_overview.render(overview_data()), height=1080, scrolling=True)
+    _ov = overview_data()
+    if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
+        _ov["house_img_b64"] = load_house_render(_live_gid, _live_tok, _ov["night"])
+    components.html(home_overview.render(_ov), height=1080, scrolling=True)
 
 with tab_home:
     _authed = home_authed()
