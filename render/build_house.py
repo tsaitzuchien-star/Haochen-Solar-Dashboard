@@ -481,69 +481,121 @@ hl = M_simple("頭燈", (0.9, 0.9, 0.95, 1), rough=0.05,
 tl = M_simple("尾燈", (0.5, 0.02, 0.02, 1), rough=0.1)
 
 def car(cx, yf):
-    """通用白色小掀背車（車長 3.84 m、寬 1.735 m、高 1.50 m）；車頭朝 -y。
-    以斷面放樣出圓潤車身，黑色 A/B/C 柱做出懸浮車頂，大黑色水箱罩、掃掠式頭燈。不畫車牌、不畫廠牌標誌。"""
-    ST = [  # (距車頭 y, 半寬, 車底 z, 車頂 z)
-        (0.00, 0.66, 0.36, 0.60), (0.10, 0.80, 0.26, 0.72), (0.45, 0.86, 0.22, 0.85), (0.92, 0.868, 0.21, 0.93),
-        (1.30, 0.868, 0.21, 1.20), (1.72, 0.862, 0.21, 1.45), (2.40, 0.858, 0.21, 1.49), (3.05, 0.85, 0.21, 1.47),
-        (3.45, 0.83, 0.22, 1.38), (3.70, 0.79, 0.26, 1.12), (3.84, 0.70, 0.36, 0.92)]
-    BELT = 0.96; N = 64
-    bm = bmesh.new(); rings = []
-    for y, hw, zb, zt in ST:
-        ring = []
+    """白色小掀背車，比例與特徵參考第 4 代 Swift：黑色 A/B/C 柱＋白色懸浮車頂、寬大黑色橫格柵、
+    掃掠式頭燈與 LED 日行燈、圓形霧燈座、後輪拱外擴、直立式尾燈、雙色鋁圈。不畫車牌、不畫廠牌標誌。
+    車長 3.84 m、寬 1.735 m、高 1.495 m，車頭朝 -y。"""
+    def loft(name, rings_pts, mat, sub=0, bev=0.0, seg=3):
+        bm = bmesh.new(); rings = [[bm.verts.new(p) for p in r] for r in rings_pts]; n = len(rings[0])
+        for r0, r1 in zip(rings, rings[1:]):
+            for i in range(n):
+                bm.faces.new([r0[i], r0[(i + 1) % n], r1[(i + 1) % n], r1[i]])
+        bm.faces.new(list(reversed(rings[0]))); bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        o = link(bpy.data.objects.new(name, me)); me.materials.append(mat)
+        if bev:
+            m = o.modifiers.new("bev", "BEVEL"); m.width = bev; m.segments = seg; m.limit_method = "ANGLE"
+        if sub:
+            m = o.modifiers.new("sub", "SUBSURF"); m.levels = sub; m.render_levels = sub
+        for pg in me.polygons: pg.use_smooth = True
+        return o
+
+    # ---- 下車身（到腰線）：superellipse 斷面，後輪拱外擴
+    BODY = [(0.00, 0.70, 0.36, 0.62), (0.10, 0.81, 0.27, 0.75), (0.45, 0.86, 0.22, 0.85), (0.95, 0.862, 0.21, 0.95),
+            (1.60, 0.855, 0.21, 0.96), (2.40, 0.852, 0.21, 0.97), (3.05, 0.872, 0.21, 0.99), (3.50, 0.85, 0.23, 1.00),
+            (3.76, 0.79, 0.30, 0.99), (3.84, 0.72, 0.38, 0.95)]
+    N = 48; ex = 2 / 5.0
+    rings = []
+    for y, hw, zb, zt in BODY:
+        r = []
         for i in range(N):
-            t = 2 * math.pi * i / N
-            c, s_ = math.cos(t), math.sin(t)
-            ex = 2 / 3.2                                   # superellipse（方中帶圓）
-            xx = hw * math.copysign(abs(c) ** ex, c)
-            zz = (zb + zt) / 2 + (zt - zb) / 2 * math.copysign(abs(s_) ** ex, s_)
-            if zz > BELT and zt > BELT + 0.05:             # 車窗以上內縮 (tumblehome)
-                xx *= 1 - 0.20 * (zz - BELT) / (zt - BELT)
-            ring.append(bm.verts.new((cx + xx, yf + y, zz)))
-        rings.append(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for i in range(N):
-            bm.faces.new([r0[i], r0[(i + 1) % N], r1[(i + 1) % N], r1[i]])
-    bm.faces.new(list(reversed(rings[0]))); bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new("車身"); bm.to_mesh(me); bm.free()
-    o = link(bpy.data.objects.new("車身", me))
-    for m_ in (paint, cglass, blk): me.materials.append(m_)
-    for pg in me.polygons:
-        z = pg.center.z; ny = pg.center.y - yf
-        if z < 0.36 and 0.15 < ny < 3.7:
-            pg.material_index = 2                          # 車身下緣黑色飾條
-        elif z > BELT + 0.02 and pg.normal.z < 0.80:
-            pg.material_index = 1                          # 車窗＋黑色柱 → 懸浮車頂
-        pg.use_smooth = True
-    # 輪拱：布林挖出圓弧
+            t = 2 * math.pi * i / N; c, s_ = math.cos(t), math.sin(t)
+            r.append((cx + hw * math.copysign(abs(c) ** ex, c), yf + y,
+                      (zb + zt) / 2 + (zt - zb) / 2 * math.copysign(abs(s_) ** ex, s_)))
+        rings.append(r)
+    body = loft("車身", rings, paint, sub=1)
     for wy in (0.64, 3.22):
-        cutter = cyl("輪拱", 0, 0, 0, 2.2, 0.37, blk, verts=40)
+        cutter = cyl("輪拱", 0, 0, 0, 2.2, 0.36, blk, verts=40)
         cutter.rotation_euler = (0, math.pi / 2, 0); cutter.location = (cx, yf + wy, 0.31)
-        bo = o.modifiers.new("arch", "BOOLEAN"); bo.object = cutter; bo.operation = "DIFFERENCE"
-        if os.environ.get("NOBOOL"): bo.show_render = False
         cutter.hide_render = True; cutter.display_type = "WIRE"
-    sub = o.modifiers.new("sub", "SUBSURF"); sub.levels = 2; sub.render_levels = 2
-    # 車輪（16 吋）：輪胎 + 銀色多輻輪框
-    for wy in (0.64, 3.22):
-        for wx, sg in ((cx - 0.77, -1), (cx + 0.77, 1)):
-            t_ = cyl("輪胎", 0, 0, 0, 0.19, 0.31, tire, verts=40)
-            t_.rotation_euler = (0, math.pi / 2, 0); t_.location = (wx, yf + wy, 0.31)
-            bv = t_.modifiers.new("b", "BEVEL"); bv.width = 0.04; bv.segments = 4
-            r_ = cyl("輪框", 0, 0, 0, 0.195, 0.205, rim, verts=10)
-            r_.rotation_euler = (0, math.pi / 2, 0); r_.location = (wx + sg * 0.004, yf + wy, 0.31)
-    # 大黑色水箱罩（不放標誌）、下巴進氣、掃掠頭燈、尾燈、後照鏡、門把
-    box("水箱罩", cx - 0.50, yf + 0.02, 0.40, cx + 0.50, yf + 0.12, 0.60, blk, bevel=0.05)
-    box("霧燈框L", cx - 0.72, yf + 0.08, 0.36, cx - 0.56, yf + 0.16, 0.48, blk, bevel=0.03)
-    box("霧燈框R", cx + 0.56, yf + 0.08, 0.36, cx + 0.72, yf + 0.16, 0.48, blk, bevel=0.03)
+        bo = body.modifiers.new("arch", "BOOLEAN"); bo.object = cutter; bo.operation = "DIFFERENCE"
+        body.modifiers.move(len(body.modifiers) - 1, 0)
+        # 黑色輪拱飾條
+        ring_ = cyl("輪拱飾條", 0, 0, 0, 1.76, 0.365, blk, verts=40)
+        ring_.rotation_euler = (0, math.pi / 2, 0); ring_.location = (cx, yf + wy, 0.31)
+        so = ring_.modifiers.new("sol", "SOLIDIFY"); so.thickness = 0.02
+        bpy.ops.object.select_all(action="DESELECT")
+        ring_.scale = (1, 1, 1)
+        # 只留上半圈：用 boolean 交集一個盒子
+        clip = box("飾條裁切", cx - 1.0, yf + wy - 0.5, 0.31, cx + 1.0, yf + wy + 0.5, 0.80, blk, bevel=0)
+        clip.hide_render = True; clip.display_type = "WIRE"
+        bi = ring_.modifiers.new("clip", "BOOLEAN"); bi.object = clip; bi.operation = "INTERSECT"
+    box("下飾條L", cx - 0.875, yf + 0.98, 0.22, cx - 0.85, yf + 2.88, 0.30, blk, bevel=0.01)
+    box("下飾條R", cx + 0.85, yf + 0.98, 0.22, cx + 0.875, yf + 2.88, 0.30, blk, bevel=0.01)
+
+    # ---- 車窗區（黑色玻璃＋黑色柱，整圈黑）：梯形斷面、上窄下寬
+    GH = [(0.95, 0.80, 0.70, 0.952, 0.975), (1.75, 0.81, 0.72, 0.958, 1.44), (2.40, 0.81, 0.72, 0.968, 1.475),
+          (3.15, 0.82, 0.71, 0.985, 1.46), (3.52, 0.79, 0.68, 0.995, 1.32), (3.74, 0.74, 0.64, 0.99, 1.07)]
+    rings = [[(cx - wb, yf + y, zb), (cx + wb, yf + y, zb), (cx + wt, yf + y, zt), (cx - wt, yf + y, zt)]
+             for y, wb, wt, zb, zt in GH]
+    loft("車窗", rings, cglass, sub=0, bev=0.05, seg=4)
+    # ---- 白色懸浮車頂
+    RF = [(1.80, 0.70, 1.445), (2.40, 0.725, 1.478), (3.15, 0.715, 1.463), (3.42, 0.69, 1.40)]
+    rings = [[(cx - w, yf + y, z - 0.01), (cx + w, yf + y, z - 0.01), (cx + w - 0.03, yf + y, z + 0.025),
+              (cx - w + 0.03, yf + y, z + 0.025)] for y, w, z in RF]
+    loft("車頂", rings, paint, sub=0, bev=0.012, seg=3)
+    # 後擾流
+    box("尾翼", cx - 0.62, yf + 3.36, 1.42, cx + 0.62, yf + 3.50, 1.47, paint, bevel=0.02)
+
+    # ---- 車頭：寬大黑色橫格柵（無標誌）、霧燈座、掃掠頭燈＋LED 日行燈
+    gr = poly("水箱罩", [(cx - 0.52, yf - 0.025, 0.39), (cx + 0.52, yf - 0.025, 0.39), (cx + 0.58, yf + 0.0, 0.63),
+                         (cx - 0.58, yf + 0.0, 0.63)], [(0, 1, 2, 3)], blk, 0.05)
+    for k in range(6):
+        z = 0.43 + k * 0.034
+        box(f"格柵{k}", cx - 0.51 - k * 0.008, yf - 0.045 + k * 0.004, z, cx + 0.51 + k * 0.008, yf - 0.02 + k * 0.004, z + 0.010, blk, bevel=0)
+    drl = M_simple("LED 日行燈", (0.95, 0.97, 1.0, 1), rough=0.1, emit=(0.9, 0.95, 1.0, 1), emit_str=4.0)
+    hous = M_simple("燈殼", (0.05, 0.055, 0.06, 1), rough=0.05, metal=0.6)
     for sg in (-1, 1):
-        h = box("頭燈", -0.20, -0.05, -0.045, 0.20, 0.05, 0.045, hl, bevel=0.03)
-        h.location = (cx + sg * 0.58, yf + 0.20, 0.72); h.rotation_euler = (0, sg * -0.25, sg * 0.55)
-        t2 = box("尾燈", -0.06, -0.10, -0.12, 0.06, 0.10, 0.12, tl, bevel=0.03)
-        t2.location = (cx + sg * 0.70, yf + 3.70, 1.02); t2.rotation_euler = (0, 0, sg * -0.5)
-        box("後照鏡", cx + sg * 0.86 - 0.07, yf + 1.42, 0.98, cx + sg * 0.86 + 0.07 + sg * 0.08, yf + 1.58, 1.10, paint, bevel=0.03)
-        for dy in (1.95, 2.85):
-            box("門把", cx + sg * 0.866 - 0.01, yf + dy, 0.98, cx + sg * 0.866 + 0.01, yf + dy + 0.14, 1.01, blk, bevel=0.005)
+        # 頭燈：沿車角斜切，往後往上掃
+        hx0, hx1 = cx + sg * 0.42, cx + sg * 0.80
+        pts = [(hx0, yf + 0.0, 0.64), (hx1 + sg * 0.02, yf + 0.14, 0.68), (hx1, yf + 0.40, 0.84), (hx0 + sg * 0.05, yf + 0.06, 0.77)]
+        h = poly("頭燈", pts if sg > 0 else list(reversed(pts)), [(0, 1, 2, 3)], hous, 0.03)
+        dp = [(hx0 + sg * 0.02, yf - 0.012, 0.635), (hx1 + sg * 0.01, yf + 0.125, 0.672),
+              (hx1 + sg * 0.01, yf + 0.15, 0.69), (hx0 + sg * 0.02, yf + 0.0, 0.655)]
+        poly("日行燈", dp if sg > 0 else list(reversed(dp)),
+             [(0, 1, 2, 3)], drl, 0.006)
+        fo = cyl("霧燈座", 0, 0, 0, 0.04, 0.075, blk, verts=24)
+        fo.rotation_euler = (math.pi / 2, 0, 0); fo.location = (cx + sg * 0.66, yf + 0.10, 0.42)
+        fl = cyl("霧燈", 0, 0, 0, 0.01, 0.04, hl, verts=20)
+        fl.rotation_euler = (math.pi / 2, 0, 0); fl.location = (cx + sg * 0.66, yf + 0.075, 0.42)
+        # 尾燈：直立、包覆後角
+        tl_pts = [(cx + sg * 0.60, yf + 3.835, 0.80), (cx + sg * 0.78, yf + 3.78, 0.78), (cx + sg * 0.80, yf + 3.70, 1.12),
+                  (cx + sg * 0.66, yf + 3.78, 1.10)]
+        poly("尾燈", tl_pts if sg > 0 else list(reversed(tl_pts)), [(0, 1, 2, 3)], tl, 0.03)
+        # 後照鏡（白色）、前門把；後門把藏在 C 柱（第 4 代特徵）
+        mr = box("後照鏡", -0.09, -0.07, -0.06, 0.09, 0.07, 0.06, paint, bevel=0.03)
+        mr.location = (cx + sg * 0.90, yf + 1.50, 1.03)
+        box("門把", cx + sg * 0.862 - 0.012, yf + 1.95, 0.93, cx + sg * 0.862 + 0.012, yf + 2.10, 0.955, blk, bevel=0.005)
+        box("後門把", cx + sg * 0.735 - 0.01, yf + 3.02, 1.20, cx + sg * 0.735 + 0.01, yf + 3.10, 1.26, blk, bevel=0.004)
+
+    # ---- 車輪：16 吋雙色鋁圈（亮銀切削面＋深灰底）
+    rim_dk = M_simple("輪框深灰", (0.08, 0.085, 0.09, 1), rough=0.35, metal=0.8)
+    for wy in (0.64, 3.22):
+        for sg in (-1, 1):
+            wx = cx + sg * 0.76
+            t_ = cyl("輪胎", 0, 0, 0, 0.19, 0.31, tire, verts=48)
+            t_.rotation_euler = (0, math.pi / 2, 0); t_.location = (wx, yf + wy, 0.31)
+            bv = t_.modifiers.new("b", "BEVEL"); bv.width = 0.05; bv.segments = 4
+            d = cyl("輪框底", 0, 0, 0, 0.012, 0.205, rim_dk, verts=40)
+            d.rotation_euler = (0, math.pi / 2, 0); d.location = (wx + sg * 0.092, yf + wy, 0.31)
+            for k in range(10):   # 10 支亮面輻條
+                a = 2 * math.pi * k / 10
+                sp = box("輻條", -0.006, -0.016, 0.03, 0.006, 0.016, 0.20, rim, bevel=0.004)
+                sp.location = (wx + sg * 0.10, yf + wy, 0.31); sp.rotation_euler = (a, 0, 0)
+            hub = cyl("輪轂", 0, 0, 0, 0.02, 0.045, rim, verts=20)
+            hub.rotation_euler = (0, math.pi / 2, 0); hub.location = (wx + sg * 0.10, yf + wy, 0.31)
+
+
 def import_car(path, cx, yf, L=3.84):
     """匯入現成車模型：自動縮放到車長 L、車頭朝 -y、輪胎貼地；含 plate/badge/logo/emblem 名稱的物件一律隱藏。"""
     before = set(bpy.data.objects)
