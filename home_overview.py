@@ -17,11 +17,11 @@ RENDER_PATH = os.path.join(HERE, "assets", "house_render.jpg")
 
 # 標籤指到房子哪裡 (left %, top %)；擬真圖換上後依圖調整
 CALLOUT_POS = {
-    "pv": (50, 22),       # 屋頂太陽能板
-    "batt": (62, 33),     # 4F 太陽能機房 (逆變器、電池)
-    "heater": (40, 54),   # 2F 前陽台熱水器
-    "grid": (66, 84),     # 1F 台電電表
-    "load": (51, 66),     # 屋內用電
+    "pv": (52, 16),       # 4F 鐵皮屋人字屋頂兩坡太陽能板
+    "batt": (59, 27),     # 4F 太陽能機房 (逆變器、電池)
+    "heater": (42, 58),   # 2F 前陽台熱水器
+    "grid": (68, 78),     # 1F 右側柱子台電電表
+    "load": (52, 42),     # 屋內用電
 }
 
 C_PV, C_BAT, C_GRID, C_LOAD = "#F3CF8E", "#7FD99A", "#93C5FD", "#F9A8D4"
@@ -121,41 +121,72 @@ def _kw(w):
 
 
 def _house_svg(night):
-    """4 層透天示意圖 (正面朝路、人字屋頂兩坡太陽能板)。換成 Blender 擬真圖後就不會用到。"""
-    win = "#FDE68A" if night else "#94A3B8"
-    glow = 0.85 if night else 0.35
-    sky = ("#0b1420", "#102a24") if night else ("#3b5d70", "#20433a")
-    w = []
-    for fl, y in ((2, 205), (3, 140), (4, 80)):
-        for x in (330, 395, 460):
-            op = glow if (fl + x // 65) % 3 else glow * 0.35
-            w.append(f'<rect x="{x}" y="{y}" width="42" height="36" rx="2" fill="{win}" opacity="{op:.2f}"/>')
-    panels = "".join(f'<rect x="{318 + i * 26}" y="{40 - (i % 6) * 0}" width="22" height="12" fill="#1e3a5f" stroke="#3b82f6" stroke-width=".6" '
-                     f'transform="skewX(-28) translate(40,0)" opacity=".95"/>' for i in range(6))
-    return f"""<svg class="art" viewBox="0 -60 800 460" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+    """澔宸小窩正面示意圖 (依 2026-12 外觀照片重畫)：1F 不鏽鋼車棚與側門、2F 白色鐵窗、
+    2F/3F 之間白色寶瓶欄杆、3F 拱形鐵窗、頂樓女兒牆、4F 退縮鐵皮屋 (人字屋頂兩坡太陽能板)、
+    右側柱子上的台電電表。白色小方磚外牆。換成 Blender 擬真圖後就不會用到。"""
+    glow = "#FCD9A0" if night else "#9FB3C8"
+    gop = 0.75 if night else 0.35
+    sky = ("#0b1420", "#13261f") if night else ("#4d7a96", "#9cc0d6")
+    wall, wall2 = ("#cfd6dc", "#aeb7bf") if night else ("#eef1f3", "#d5dbe0")
+    shed = "#b9ae86" if night else "#e9e0b8"
+    tiles = "".join(f'<line x1="{x}" y1="82" x2="{x}" y2="330" stroke="{wall2}" stroke-width=".5" opacity=".55"/>' for x in range(296, 548, 9))
+    tiles += "".join(f'<line x1="290" y1="{y}" x2="550" y2="{y}" stroke="{wall2}" stroke-width=".5" opacity=".55"/>' for y in range(90, 330, 9))
+    bars2 = "".join(f'<line x1="{x}" y1="186" x2="{x}" y2="244" stroke="#f8fafc" stroke-width="2"/>' for x in range(312, 534, 11))
+    bars3 = "".join(f'<line x1="{x}" y1="104" x2="{x}" y2="156" stroke="#f8fafc" stroke-width="2"/>' for x in range(322, 520, 11))
+    balu = "".join(f'<path d="M{x} 164 q-3 6 0 9 q3 3 0 9" stroke="#f8fafc" stroke-width="3" fill="none"/>' for x in range(338, 516, 12))
+    pan_l = "".join(f'<polygon points="{326 + i * 16},{28 - i * 6.2} {340 + i * 16},{22.6 - i * 6.2} {340 + i * 16},{26.6 - i * 6.2} {326 + i * 16},{32 - i * 6.2}" '
+                    f'fill="#1d3557" stroke="#5b8fd6" stroke-width=".6"/>' for i in range(6))
+    pan_r = "".join(f'<polygon points="{514 - i * 16},{28 - i * 6.2} {500 - i * 16},{22.6 - i * 6.2} {500 - i * 16},{26.6 - i * 6.2} {514 - i * 16},{32 - i * 6.2}" '
+                    f'fill="#1d3557" stroke="#5b8fd6" stroke-width=".6"/>' for i in range(6))
+    return f"""<svg class="art" viewBox="0 -60 800 460" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{sky[0]}"/><stop offset="1" stop-color="{sky[1]}"/></linearGradient>
-<radialGradient id="lg" cx=".5" cy=".9" r=".6"><stop offset="0" stop-color="#FDE68A" stop-opacity="{.25 if night else .05}"/><stop offset="1" stop-color="#FDE68A" stop-opacity="0"/></radialGradient></defs>
+<radialGradient id="lg" cx=".5" cy=".9" r=".6"><stop offset="0" stop-color="#FCD9A0" stop-opacity="{.3 if night else .05}"/><stop offset="1" stop-color="#FCD9A0" stop-opacity="0"/></radialGradient></defs>
 <rect x="-400" y="-60" width="1600" height="460" fill="url(#sk)"/>
+<rect x="-400" y="70" width="690" height="260" fill="{wall2}" opacity=".22"/>
+<rect x="550" y="40" width="650" height="290" fill="{wall2}" opacity=".22"/>
 <rect x="-400" y="330" width="1600" height="70" fill="#0c1512"/>
-<ellipse cx="400" cy="345" rx="260" ry="40" fill="url(#lg)"/>
-<path d="M300 70 L400 22 L540 70 Z" fill="#334155"/>
-<path d="M300 70 L400 22 L405 26 L310 72 Z" fill="#1e293b"/>
-{panels}
-<rect x="310" y="70" width="220" height="262" fill="#cbd5e1" opacity=".16"/>
-<rect x="310" y="70" width="220" height="262" fill="none" stroke="rgba(255,255,255,.18)"/>
-<line x1="310" y1="130" x2="530" y2="130" stroke="rgba(255,255,255,.12)"/>
-<line x1="310" y1="192" x2="530" y2="192" stroke="rgba(255,255,255,.12)"/>
-<line x1="310" y1="255" x2="530" y2="255" stroke="rgba(255,255,255,.12)"/>
-<rect x="300" y="250" width="240" height="6" fill="#475569"/>
-<rect x="300" y="186" width="240" height="6" fill="#475569"/>
-<rect x="300" y="124" width="240" height="6" fill="#475569"/>
-{''.join(w)}
-<rect x="330" y="268" width="150" height="62" fill="#1f2937" stroke="#4b5563"/>
-<g stroke="#374151">{''.join(f'<line x1="330" y1="{272 + i * 7}" x2="480" y2="{272 + i * 7}"/>' for i in range(9))}</g>
-<rect x="490" y="275" width="30" height="55" fill="#7c5c3b" opacity=".85"/>
-<rect x="545" y="300" width="14" height="22" rx="2" fill="#475569"/>
-<rect x="250" y="150" width="60" height="182" fill="#cbd5e1" opacity=".08"/>
-<rect x="530" y="150" width="60" height="182" fill="#cbd5e1" opacity=".08"/>
+<ellipse cx="420" cy="342" rx="240" ry="34" fill="url(#lg)"/>
+<!-- 4F 退縮鐵皮屋 + 人字屋頂太陽能 -->
+<rect x="334" y="30" width="172" height="54" fill="{shed}"/>
+<g stroke="#00000022">{''.join(f'<line x1="{x}" y1="30" x2="{x}" y2="84"/>' for x in range(338, 506, 7))}</g>
+<polygon points="318,32 420,-10 522,32" fill="#cfcabb"/>
+<polygon points="318,32 420,-10 420,-4 326,34" fill="#9a9686"/>
+{pan_l}{pan_r}
+<rect x="417" y="-12" width="6" height="8" fill="#b4473f"/>
+<!-- 頂樓女兒牆與欄杆 -->
+<rect x="290" y="82" width="260" height="248" fill="{wall}"/>
+{tiles}
+<rect x="286" y="80" width="268" height="7" fill="#9aa4ad"/>
+<line x1="290" y1="74" x2="550" y2="74" stroke="#cbd5e1" stroke-width="1.5"/>
+<!-- 3F 拱形鐵窗 -->
+<path d="M316 158 V112 H330 L340 104 Q420 92 500 104 L510 112 H524 V158 Z" fill="{glow}" opacity="{gop}"/>
+<path d="M316 158 V112 H330 L340 104 Q420 92 500 104 L510 112 H524 V158 Z" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
+{bars3}
+<line x1="316" y1="130" x2="524" y2="130" stroke="#f8fafc" stroke-width="1.5"/>
+<!-- 2F/3F 白色寶瓶欄杆 -->
+<rect x="328" y="160" width="194" height="4" fill="#f1f5f9"/>
+{balu}
+<rect x="328" y="182" width="194" height="3" fill="#f1f5f9"/>
+<!-- 2F 鐵窗 -->
+<rect x="306" y="186" width="228" height="58" fill="{glow}" opacity="{gop}"/>
+<rect x="306" y="186" width="228" height="58" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
+{bars2}
+<line x1="306" y1="214" x2="534" y2="214" stroke="#f8fafc" stroke-width="1.5"/>
+<rect x="318" y="240" width="26" height="12" rx="1" fill="#e2e8f0" stroke="#94a3b8"/>
+<rect x="482" y="240" width="26" height="12" rx="1" fill="#e2e8f0" stroke="#94a3b8"/>
+<!-- 1F 不鏽鋼車棚、車庫、側門 -->
+<rect x="270" y="252" width="300" height="12" fill="#b8c0c8"/>
+<rect x="270" y="264" width="300" height="3" fill="#7b858f"/>
+<rect x="300" y="267" width="166" height="63" fill="{'#3a3226' if night else '#4b5563'}"/>
+<rect x="300" y="267" width="166" height="63" fill="url(#lg)"/>
+<circle cx="383" cy="276" r="3" fill="{'#FDE68A' if night else '#e5e7eb'}"/>
+<rect x="290" y="264" width="10" height="66" fill="#c7cdd3"/>
+<rect x="466" y="264" width="10" height="66" fill="#c7cdd3"/>
+<rect x="478" y="270" width="52" height="60" fill="#c9ced3" stroke="#8b949c"/>
+<g stroke="#8b949c">{''.join(f'<line x1="{x}" y1="276" x2="{x}" y2="300"/>' for x in range(484, 528, 6))}</g>
+<rect x="534" y="264" width="14" height="66" fill="#c7cdd3"/>
+<rect x="536" y="282" width="10" height="9" rx="1" fill="#e2e8f0" stroke="#64748b"/>
+<rect x="536" y="294" width="10" height="9" rx="1" fill="#e2e8f0" stroke="#64748b"/>
 </svg>"""
 
 
