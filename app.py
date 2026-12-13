@@ -19,6 +19,7 @@ import power_flow
 import pv_forecast
 import battery_page
 import home_map
+import home_overview
 import house_3d
 import smart_home
 import solar_core
@@ -32,6 +33,7 @@ importlib.reload(battery_page)
 importlib.reload(smart_home)
 importlib.reload(home_map)
 importlib.reload(house_3d)
+importlib.reload(home_overview)
 power_flow_html = power_flow.power_flow_html
 from solar_core import (CAPACITY_KWP, TW_TZ, analyze_curve, grid_buy_kw, grid_rate_kw, rows_to_curve,  # noqa: E402
                         soc_jumps, solar_charge_kw, solar_surplus, sun_shape)
@@ -942,7 +944,7 @@ with st.expander("📥 下載逐 5 分鐘明細（CSV）"):
 # 9. 分頁：設備與溫度 / 趨勢
 # ==========================================
 st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
-tab_dev, tab_bat, tab_home, tab_pi, tab_trend = st.tabs(["🌡️ 溫度與設備", "🔋 儲能", "🏠 智慧家庭", "🍓 樹莓派", "📊 趨勢"])
+tab_ov, tab_dev, tab_bat, tab_home, tab_pi, tab_trend = st.tabs(["🏡 家庭總覽", "🌡️ 溫度與設備", "🔋 儲能", "🏠 智慧家庭", "🍓 樹莓派", "📊 趨勢"])
 
 def home_authed():
     """家人專用連結 (?k=…)：樹莓派產生隨機鑰匙並用 LINE 傳連結，Gist 只放 SHA-256；比對通過才顯示燈、鐵捲門等。
@@ -959,6 +961,84 @@ def home_authed():
         return True
     return False
 
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_house_render(gist_id, token, night):
+    """擬真房子圖不放公開 repo，放在另一個 secret Gist（Streamlit secret HOUSE_GIST_ID；檔名 house_render.jpg.b64 /
+    house_render_night.jpg.b64，內容是 base64 文字）。沒設 HOUSE_GIST_ID 時，自動在 GIST_TOKEN 帳號的 Gist 裡找。不放進 solar_live.json 那個 Gist，免得每分鐘抓即時資料都要多下載 2 MB。"""
+    if not token:
+        return None
+    H = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    try:
+        if not gist_id:   # 沒設 HOUSE_GIST_ID：在同一帳號的 Gist 裡找含 house_render.jpg.b64 的那個
+            r = requests.get("https://api.github.com/gists?per_page=100", timeout=10, headers=H)
+            r.raise_for_status()
+            gist_id = next((g["id"] for g in r.json() if "house_render.jpg.b64" in (g.get("files") or {})), None)
+            if not gist_id:
+                return None
+        r = requests.get(f"https://api.github.com/gists/{gist_id}", timeout=10, headers=H)
+        r.raise_for_status()
+        files = r.json()["files"]
+        for name in (["house_render_night.jpg.b64"] if night else []) + ["house_render.jpg.b64"]:
+            f = files.get(name)
+            if f:
+                txt = f["content"] if not f.get("truncated") else requests.get(
+                    f["raw_url"], timeout=20, headers={"Authorization": f"Bearer {token}"}).text
+                return "".join(txt.split())
+    except Exception:
+        return None
+    return None
+
+
+def overview_data():
+    """家庭總覽要的數字：全部沿用上面主畫面算好的值 (同一套口徑)，這裡只是收集起來。"""
+    clim = (live or {}).get("climate") or {}
+    ind, out, ac = clim.get("indoor") or {}, clim.get("outdoor") or {}, clim.get("ac")
+    hourly = None
+    if not curve.empty and {"pv", "load"} <= set(curve.columns):
+        hrs = curve["time"].diff().dt.total_seconds().div(3600).clip(upper=0.25).fillna(5 / 60)
+        g = pd.DataFrame({"h": curve["time"].dt.hour, "pv": curve["pv"] * hrs, "load": curve["load"] * hrs}).groupby("h").sum()
+        hourly = [(float(g["pv"].get(h, 0)), float(g["load"].get(h, 0))) for h in range(24)]
+    fc_hi = fc_lo = fc_rain = None
+    if fc_hourly is not None and "temp" in fc_hourly:
+        td = fc_hourly[fc_hourly["time"].dt.date == now_tw.date()]
+        if not td.empty:
+            fc_hi, fc_lo = float(td["temp"].max()), float(td["temp"].min())
+            fc_rain = float(td["precipitation"].sum()) if "precipitation" in td else None
+    hm = home_map.build(live, home_authed())
+    items = [(k, x, hm["kinds"].get(k)) for k, x in hm["slots"].items() if x["st"] in ("on", "off")]
+    home = {"lights_on": sum(1 for _k, x, kd in items if x["st"] == "on" and kd in ("light", "lamp")),
+            "ac_on": sum(1 for k, x, kd in items if x["st"] == "on" and (kd == "ac" or k == "f4_solar_ac")),
+            "total": len(((live or {}).get("home") or {}).get("devices") or []) or None} if items else {}
+    hw = hm["slots"].get("f2_heater") or {}
+    pi_ok = None
+    if live and live.get("time"):
+        pi_ok = (datetime.now(TW_TZ) - datetime.fromisoformat(live["time"])).total_seconds() <= 180
+    return {
+        "now": now_tw, "kwp": CAPACITY_KWP, "data_time": f"{last_update:%m/%d %H:%M}", "stale": stale, "status": status,
+        "night": pv_kw < 0.05 and not (6 <= last_update.hour < 18),
+        "pv_kw": pv_kw, "load_kw": load_kw, "buy_kw": p_buy, "sell_kw": p_sell,
+        "charge_kw": p_charge, "discharge_kw": p_discharge, "soc": soc,
+        "pv_today": f("epvToday"), "load_today": day_load, "buy_today": f("etoUserToday"),
+        "self_rate": self_rate if day_load > 0 else None, "day_word": day_word, "hourly": hourly,
+        "weather": current_weather(), "t_out": out.get("temp"), "h_out": out.get("hum"),
+        "fc_hi": fc_hi, "fc_lo": fc_lo, "fc_rain": fc_rain,
+        "t_room": ind.get("temp"), "t_cell": clim.get("cell_max"), "t_inv": inv_temp or None,
+        "ac_txt": ("機房冷氣運轉中" if ac.get("on") else "機房冷氣關機") if ac else "",
+        "heater_txt": (hw.get("t") or ("開啟" if hw.get("st") == "on" else "")) if hw.get("st") in ("on", "off") else None,
+        "home": home, "pi_ok": pi_ok,
+    }
+
+
+with tab_ov:
+    try:
+        _ov = overview_data()
+        if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
+            _ov["house_img_b64"] = load_house_render(get_secret("HOUSE_GIST_ID"), _live_tok, _ov["night"])
+        components.html(home_overview.render(_ov), height=1080, scrolling=True)
+    except Exception as _e:   # 新分頁出錯不能拖垮其他分頁
+        st.warning(f"家庭總覽暫時無法顯示：{_e}")
 
 with tab_home:
     _authed = home_authed()
