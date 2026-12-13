@@ -38,7 +38,7 @@ D = 14.0         # 主體深度 (y，正值往後)
 F1, F2, F3 = 3.4, 3.2, 3.2
 Z2, Z3, ZR = F1, F1 + F2, F1 + F2 + F3      # 2F/3F 樓板、屋頂板 z
 PARA = 0.9       # 女兒牆
-SB = 2.8         # 4F 鐵皮屋前露台深度（空拍照 40/41）
+SB = 3.6         # 4F 前露台深度（照片 IMG_6168/6169）
 EAVE = 3.0       # 鐵皮屋前後簷高（照片 03：窗上方還有一段鐵皮牆）
 RISE = 0.90      # 屋脊比簷高出（屋脊與馬路平行）
 PV_W, PV_L, PV_T = 1.134, 1.722, 0.035      # TSEC TS60-BMH-445 H1 尺寸
@@ -361,6 +361,7 @@ def M_leaf(name, base=(0.05, 0.16, 0.035, 1)):
     return m
 
 asph2    = M_asphalt()
+rain_m   = M_simple("雨水管白", (0.85, 0.85, 0.83, 1), rough=0.4)
 deck_m   = M_tile("屋頂白磁磚", (0.80, 0.80, 0.78, 1), (0.40, 0.40, 0.40, 1), size=0.30)
 white_wall = M_noise("白牆", (0.80, 0.80, 0.78, 1), (0.88, 0.88, 0.86, 1), scale=3, rough=(0.6, 0.85), bump=0.05)
 roof_conc = M_noise("屋頂防水", (0.16, 0.16, 0.155, 1), (0.34, 0.33, 0.31, 1), scale=1.2, rough=(0.6, 0.95), bump=0.2)
@@ -571,58 +572,63 @@ for side_x in (ax0, ax1 - 0.04):  # 鐵窗側邊回到牆
     box(f"3F 鐵窗側{side_x}", side_x, ay, az0, side_x + 0.04, 0.0, shoulder + 0.05, grille, bevel=0)
 box("3F 鐵窗頂蓋", ax0, ay - 0.02, crown + 0.05, ax1, 0.0, crown + 0.08, M_simple("鐵窗頂浪板", (0.85, 0.85, 0.83, 1), rough=0.4), bevel=0)
 
-# ---------------------------------------------------------------- 4F 鐵皮屋 + 太陽能板（v5：依空拍照 40/41 與照片 03/34/44）
-# 屋脊與馬路平行（沿 x），前坡朝街、後坡朝後，各 12 片：每坡 4 片橫排（中間留走道）× 3 片順坡（長邊順坡）。
-# 正面：右側約 70% 是凸出的米白鐵皮牆＋白色方格窗；左側約 1.5 m 內縮成米黃色門廊（咖啡色落地拉門、冷氣）。
+# ---------------------------------------------------------------- 4F（v7：依 Cliff 12/14 照片 IMG_6168/6169/6137）
+# 前面整片露台（米黃女兒牆、白磚地），後面米黃色牆＋咖啡色四扇落地拉門（中間兩扇菱形紗門）＋上方三格氣窗，
+# 左段牆掛 Panasonic 冷氣，屋簷出挑約 1.3 m、白色天花板＋吸頂燈。右邊那面米白鐵皮牆＋方格窗是右鄰的四樓。
+# 屋頂：屋脊與馬路平行（沿 x），前坡、後坡各 12 片（每坡 4 片橫排、中間走道 × 3 片順坡，長邊順坡）。
 z0 = ZR + 0.12
-y0, y1 = SB, D                 # 鐵皮屋前牆、後牆
-ze = z0 + EAVE                 # 前後簷高
+y0, y1 = SB, D                 # 4F 前牆（門牆）、後牆
+ze = z0 + EAVE                 # 簷高
 ym = (y0 + y1) / 2             # 屋脊
 zr = ze + RISE
-PX = 1.5                       # 左側門廊寬
-PD = 1.4                       # 門廊內縮深度
-box("4F 正面鐵皮牆", PX, y0, z0, W, y0 + 0.08, ze, cream)
-box("4F 門廊側牆", PX - 0.08, y0, z0, PX, y0 + PD, ze, cream)
-box("4F 門廊牆", 0, y0 + PD, z0, PX, y0 + PD + 0.15, ze, yellow_w)
-box("4F 拉門", 0.15, y0 + PD - 0.02, z0 + 0.05, PX - 0.15, y0 + PD, z0 + 2.15, glass, bevel=0)
-for x in (0.15, 0.5, 0.82, 1.15, PX - 0.18):
-    box(f"4F 拉門框{x}", x, y0 + PD - 0.05, z0 + 0.05, x + 0.03, y0 + PD, z0 + 2.15,
-        M_simple("咖啡鋁框", (0.18, 0.11, 0.05, 1), rough=0.35, metal=0.6), bevel=0)
-box("4F 拉門上框", 0.15, y0 + PD - 0.05, z0 + 2.15, PX - 0.15, y0 + PD, z0 + 2.2, bpy.data.materials["咖啡鋁框"], bevel=0)
-box("4F 門廊簾", 0.2, y0 + PD + 0.05, z0 + 0.1, PX - 0.2, y0 + PD + 0.08, z0 + 2.1, curtain, bevel=0)
-ac_unit("4F 門廊冷氣", 0.05, y0 + PD - 0.32, z0 + 1.7, w=0.75, d=0.28, h=0.52)
-box("4F 不鏽鋼水槽", 0.9, y0 + 0.2, z0 + 0.0, 1.4, y0 + 0.6, z0 + 0.85, steel, bevel=0.01)
-# 正面方格窗（照片 03：兩扇，各 6×4 格）
-wx0, wx1, wz0, wz1 = PX + 0.9, W - 0.45, z0 + 1.0, z0 + 2.0
-box("4F 窗玻璃", wx0, y0 - 0.02, wz0, wx1, y0 + 0.02, wz1, glass)
-for k in range(1, 12):
-    x = wx0 + k * (wx1 - wx0) / 12
-    box(f"4F 窗直{k}", x - 0.012, y0 - 0.09, wz0, x + 0.012, y0 - 0.05, wz1, grille, bevel=0)
-for k in range(1, 4):
-    z = wz0 + k * (wz1 - wz0) / 4
-    box(f"4F 窗橫{k}", wx0, y0 - 0.10, z - 0.012, wx1, y0 - 0.05, z + 0.012, grille, bevel=0)
-box("4F 窗框", wx0 - 0.05, y0 - 0.11, wz0 - 0.05, wx1 + 0.05, y0 - 0.02, wz0, grille)
-box("4F 窗框上", wx0 - 0.05, y0 - 0.11, wz1, wx1 + 0.05, y0 - 0.02, wz1 + 0.05, grille)
-box("4F 窗框中", (wx0 + wx1) / 2 - 0.03, y0 - 0.11, wz0, (wx0 + wx1) / 2 + 0.03, y0 - 0.02, wz1, grille, bevel=0)
-for xx in (wx0 - 0.05, wx1):
-    box(f"4F 窗框側{xx:.2f}", xx, y0 - 0.11, wz0, xx + 0.05, y0 - 0.02, wz1, grille, bevel=0)
-# 兩側山牆（米白鐵皮，三角形到屋脊）＋ 後牆
+box("4F 門牆", 0.0, y0, z0, W, y0 + 0.18, ze, yellow_w)
+brown = M_simple("咖啡鋁框", (0.20, 0.12, 0.05, 1), rough=0.35, metal=0.6)
+dx0, dx1, dz1, tz1 = 1.35, 4.25, z0 + 2.15, z0 + 2.75
+box("4F 拉門玻璃", dx0, y0 - 0.02, z0 + 0.06, dx1, y0 + 0.02, tz1, glass, bevel=0)
+box("4F 門後簾", dx0, y0 + 0.08, z0 + 0.1, dx1, y0 + 0.11, tz1 - 0.05, curtain, bevel=0)
+pw = (dx1 - dx0) / 4
+for k in range(5):   # 直框
+    x = dx0 + k * pw
+    box(f"4F 拉門直框{k}", x - 0.025, y0 - 0.06, z0 + 0.04, x + 0.025, y0 + 0.0, tz1, brown, bevel=0)
+for z in (z0 + 0.04, z0 + 1.1, dz1, tz1 - 0.03):
+    box(f"4F 拉門橫框{z:.2f}", dx0 - 0.03, y0 - 0.06, z - 0.025, dx1 + 0.03, y0 + 0.0, z + 0.025, brown, bevel=0)
+for k in (1, 2):    # 中間兩扇菱形紗門
+    xa = dx0 + k * pw + 0.04; xb = xa + pw - 0.08
+    box(f"4F 紗門{k}", xa, y0 - 0.05, z0 + 0.1, xb, y0 - 0.04, dz1 - 0.05,
+        M_simple("菱形紗網", (0.25, 0.20, 0.14, 1), rough=0.5, metal=0.4, alpha=0.75), bevel=0)
+for k in (1, 2):
+    cyl(f"4F 門把{k}", dx0 + k * pw + (0.06 if k == 1 else pw - 0.06), y0 - 0.08, z0 + 1.0, z0 + 1.2, 0.012, brown, verts=8)
+box("4F 門檻", dx0 - 0.1, y0 - 0.25, z0, dx1 + 0.1, y0, z0 + 0.06, M_simple("磨石門檻", (0.35, 0.33, 0.30, 1), rough=0.5), bevel=0.005)
+ac_unit("4F 冷氣", 0.25, y0 - 0.34, z0 + 1.65, w=0.80, d=0.30, h=0.55)
+for k in range(2):
+    box(f"4F 冷氣架{k}", 0.35 + k * 0.55, y0 - 0.40, z0 + 1.45, 0.38 + k * 0.55, y0, z0 + 1.65, M_simple("鍍鋅架", (0.55, 0.56, 0.57, 1), rough=0.4, metal=0.8), bevel=0)
+box("4F 水槽", 0.32, y0 - 1.6, z0 + 0.0, 0.82, y0 - 0.9, z0 + 0.85, steel, bevel=0.01)
+cyl("4F 女兒牆扶手", ZR + PARA + 0.12, 0.25, 0.25, y0 - 0.3, 0.03, steel, verts=12, axis="X")
+bpy.data.objects["4F 女兒牆扶手"].rotation_euler = (0, math.pi / 2, math.pi / 2)
+bpy.data.objects["4F 女兒牆扶手"].location = (0.22, (0.25 + y0 - 0.3) / 2, ZR + PARA + 0.12)
+# 兩側山牆（米白鐵皮）＋ 後牆
 for xx, nm in ((0.0, "左"), (W - 0.08, "右")):
-    poly(f"4F {nm}山牆", [(xx, y0 + (PD if nm == "左" else 0), z0), (xx, y1, z0), (xx, y1, ze), (xx, ym, zr), (xx, y0 + (PD if nm == "左" else 0), ze)],
+    poly(f"4F {nm}山牆", [(xx, y0, z0), (xx, y1, z0), (xx, y1, ze), (xx, ym, zr), (xx, y0, ze)],
          [(0, 1, 2, 3, 4)] if nm == "右" else [(4, 3, 2, 1, 0)], cream, 0.08)
-poly("4F 左山牆前段", [(0.0, y0 - 0.4, ze), (0.0, ym, zr), (0.0, ym, ze)], [(0, 1, 2)], cream, 0.08)
 box("4F 後牆", 0, y1 - 0.08, z0, W, y1, ze, cream)
-# 屋面：前坡、後坡（出簷 0.45）
-ov = 0.45
+# 屋面：前坡出簷 1.3 m 蓋住門前、後坡出簷 0.45
+ov = 1.3
 sl = RISE / (ym - y0)
 ezf = ze - ov * sl
+ezb = ze - 0.45 * sl
 poly("前屋面", [(-0.12, y0 - ov, ezf), (W + 0.12, y0 - ov, ezf), (W + 0.12, ym, zr), (-0.12, ym, zr)], [(0, 1, 2, 3)], roofm, 0.05)
-poly("後屋面", [(-0.12, ym, zr), (W + 0.12, ym, zr), (W + 0.12, y1 + ov, ezf), (-0.12, y1 + ov, ezf)], [(0, 1, 2, 3)], roofm, 0.05)
+poly("後屋面", [(-0.12, ym, zr), (W + 0.12, ym, zr), (W + 0.12, y1 + 0.45, ezb), (-0.12, y1 + 0.45, ezb)], [(0, 1, 2, 3)], roofm, 0.05)
 box("屋脊蓋", -0.12, ym - 0.30, zr - 0.02, W + 0.12, ym + 0.30, zr + 0.06, ridge)
 box("前簷封板", -0.14, y0 - ov - 0.02, ezf - 0.22, W + 0.14, y0 - ov + 0.02, ezf + 0.02, white)
 box("簷槽", -0.14, y0 - ov - 0.16, ezf - 0.20, W + 0.14, y0 - ov - 0.02, ezf - 0.06, steel)
-box("門廊天花", 0, y0 - 0.1, ze - 0.04, PX, y0 + PD, ze, white, bevel=0)
-cyl("門廊吸頂燈", PX / 2, y0 + 0.6, ze - 0.08, ze - 0.04, 0.12, bpy.data.materials["吸頂燈"], verts=20)
+box("簷下天花", 0.0, y0 - ov, ezf - 0.24, W, y0, ezf - 0.20, M_corrugated("白色天花板", (0.88, 0.88, 0.85, 1), axis=1, pitch=0.3, rough=0.5, metal=0.1), bevel=0)
+cyl("簷下吸頂燈", 2.8, y0 - 0.55, ezf - 0.32, ezf - 0.24, 0.13, bpy.data.materials["吸頂燈"], verts=20)
+cyl("4F 落水管直", 0.0, y0 - ov - 0.1, ZR + 0.14, ezf - 0.15, 0.045, rain_m, verts=12)
+bpy.data.objects["4F 落水管直"].location.x = -0.05
+for k in range(2):   # 斜撐鐵條（照片）
+    poly(f"4F 斜撐{k}", [(0.05 + k * (W - 0.15), y0, z0 + 2.2), (0.05 + k * (W - 0.15), y0 - ov + 0.2, ezf - 0.25),
+                       (0.10 + k * (W - 0.15), y0 - ov + 0.2, ezf - 0.25), (0.10 + k * (W - 0.15), y0, z0 + 2.2)], [(0, 1, 2, 3)], darksteel, 0.02)
+
 
 slope_front = math.atan2(RISE, ym - y0)
 def pv_panel(name, xc, s, side):
@@ -678,9 +684,9 @@ def room(tag, x0, x1, z0, z1, ydepth=3.0, y_glass=0.16):
 room("1F室內", 0.8, 2.6, 0.05, 2.7, ydepth=3.5, y_glass=0.2)
 room("2F室內", 0.3, W - 0.3, Z2 + 0.13, Z3 - 0.2)
 room("3F室內", 0.3, W - 0.3, Z3 + 0.14, ZR - 0.2)
-room("4F室內", PX + 0.1, W - 0.1, z0, ze - 0.05, ydepth=2.5, y_glass=y0 + 0.08)
+room("4F室內", 0.2, W - 0.2, z0, ze - 0.05, ydepth=3.5, y_glass=y0 + 0.18)
 
-cyl("雨水管", W + 0.05, -0.18, zc_ + 0.1, ze, 0.045, M_simple("雨水管白", (0.85, 0.85, 0.83, 1), rough=0.4), verts=14)
+cyl("雨水管", W + 0.05, -0.18, zc_ + 0.1, ze, 0.045, rain_m, verts=14)
 # ---------------------------------------------------------------- 白色小車（通用掀背車造型；不畫車牌、不畫廠牌標誌）
 paint = M_simple("白色車漆", (0.88, 0.89, 0.90, 1), rough=0.25)
 setin(paint.node_tree.nodes.get("Principled BSDF"), ["Coat Weight", "Clearcoat"], 1.0)
@@ -850,7 +856,7 @@ else:
 
 # ---------------------------------------------------------------- 街廓（v4：實體鄰房取代半透明量體）
 import random
-def row_house(x0, w, floors, seed, style="grille", canopy="flat", shed=None, tank=True, depth=D, fullroof=None, deck_tile=False, stair=False):
+def row_house(x0, w, floors, seed, style="grille", canopy="flat", shed=None, tank=True, depth=D, fullroof=None, deck_tile=False, stair=False, grid4f=False):
     """一般透天厝：磁磚外牆、每層窗＋鐵窗或陽台、1F 車棚。細節少於主屋，但材質與比例真實。"""
     rnd = random.Random(seed)
     tm = nb_tiles[seed % len(nb_tiles)]
@@ -1004,7 +1010,21 @@ def row_house(x0, w, floors, seed, style="grille", canopy="flat", shed=None, tan
         for k in range(2):
             yy = 3 + k * 5.0
             box(f"鄰{seed}_採光{k}", x0 + w * 0.55, yy, hz + 0.05 + yy * 0.05, x0 + w * 0.55 + 0.6, yy + 0.7, hz + 0.12 + yy * 0.05, polyc_m, bevel=0)
-        for k in range(5):
+        if grid4f:   # 右鄰四樓：米白鐵皮正面＋兩扇白色方格窗、前簷、落水管（照片 03）
+            fz0 = H + 0.12
+            box(f"鄰{seed}_4F正面", x0 + 0.1, 0.15, fz0, x1 - 0.1, 0.35, hz, cream, bevel=0)
+            gx0_, gx1_ = x0 + 1.4, x1 - 0.6
+            box(f"鄰{seed}_方格窗玻璃", gx0_, 0.12, fz0 + 1.1, gx1_, 0.15, fz0 + 2.0, glass, bevel=0)
+            for k in range(13):
+                x = gx0_ + k * (gx1_ - gx0_) / 12
+                box(f"鄰{seed}_方格直{k}", x - 0.015, 0.06, fz0 + 1.1, x + 0.015, 0.12, fz0 + 2.0, grille, bevel=0)
+            for k in range(5):
+                z = fz0 + 1.1 + k * 0.9 / 4
+                box(f"鄰{seed}_方格橫{k}", gx0_ - 0.03, 0.06, z - 0.015, gx1_ + 0.03, 0.12, z + 0.015, grille, bevel=0)
+            box(f"鄰{seed}_前簷", x0 - 0.05, -0.35, hz - 0.05, x1 + 0.1, 0.35, hz + 0.08, white, bevel=0.01)
+            box(f"鄰{seed}_簷槽", x0 - 0.05, -0.45, hz - 0.2, x1 + 0.1, -0.33, hz - 0.05, steel, bevel=0)
+            cyl(f"鄰{seed}_落水管", x1 - 0.1, -0.4, fz0 + 0.5, hz - 0.15, 0.045, rain_m, verts=12)
+        for k in range(0 if grid4f else 5):
             xx = x0 + 0.6 + k * (w - 1.2) / 5
             box(f"鄰{seed}_4F小窗{k}", xx + 0.05, 0.33, H + 1.2, xx + (w - 1.2) / 5 - 0.1, 0.35, H + 1.8, glass, bevel=0)
             box(f"鄰{seed}_4F小窗框{k}", xx, 0.30, H + 1.15, xx + (w - 1.2) / 5 - 0.05, 0.33, H + 1.2, white, bevel=0)
@@ -1029,10 +1049,10 @@ for fl in range(1, 3):
             box(f"左鄰側格{fl}{yy}{k}", -T - 9.30, yy + k * 1.5 / 8 - 0.01, zf + 0.7, -T - 9.27, yy + k * 1.5 / 8 + 0.01, zf + 2.3, grille, bevel=0)
         for z in (zf + 0.7, zf + 1.5, zf + 2.3):
             box(f"左鄰側橫{fl}{yy}{z:.1f}", -T - 9.31, yy - 0.05, z - 0.012, -T - 9.0, yy + 1.55, z + 0.012, grille, bevel=0)
-cyl("左鄰側雨水管", -T - 9.08, 0.4, 0, 10.6, 0.045, bpy.data.materials["雨水管白"], verts=12)
+cyl("左鄰側雨水管", -T - 9.08, 0.4, 0, 10.6, 0.045, rain_m, verts=12)
 # 右：一排三樓＋整片鐵皮屋頂，弧形採光罩車棚（灰、綠、灰）
 xr = W + T
-row_house(xr, 5.0, 3, 2, style="balcony", canopy="curved", tank=False, fullroof=2)
+row_house(xr, 5.0, 3, 2, style="grille", canopy="curved", tank=False, fullroof=2, grid4f=True)
 row_house(xr + 5.0, 5.0, 3, 3, style="balcony", canopy="green", tank=False, fullroof=0)
 row_house(xr + 10.0, 4.8, 3, 4, style="grille", canopy="curved", tank=False, fullroof=3)
 row_house(xr + 14.8, 5.0, 3, 5, style="balcony", canopy="curved", tank=False, fullroof=0)
