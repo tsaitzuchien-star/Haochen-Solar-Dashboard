@@ -198,6 +198,7 @@ def build(live, authed):
         "slots": slots,
         "others": others,
         "login": home.get("login") if authed else None,
+        "qr": home.get("qr") if authed and home.get("login") == "need" else None,
         "age": age if authed else None,
         "energy": {"pv": inv.get("pv_w"), "soc": inv.get("soc"), "load": inv.get("load_w"),
                    "packs": [p.get("soc") for p in live.get("packs") or []]},
