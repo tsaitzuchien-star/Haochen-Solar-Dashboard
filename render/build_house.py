@@ -1030,26 +1030,137 @@ def row_house(x0, w, floors, seed, style="grille", canopy="flat", shed=None, tan
             box(f"鄰{seed}_4F小窗框{k}", xx, 0.30, H + 1.15, xx + (w - 1.2) / 5 - 0.05, 0.33, H + 1.2, white, bevel=0)
     return H
 
-# 左：一戶三樓（拱窗、咖啡色木棚）→ 再過去是巷子＋庭園樹（照片 35）
-row_house(-T - 9.0, 9.0, 3, 8, style="windows", canopy="flat", tank=False, deck_tile=True, stair=True)
-# 左鄰左半：綠色雨遮、前院花木、三樓側邊木平台（空拍照 41）
-box("左鄰綠雨遮", -T - 9.0, -1.4, 2.6, -T - 5.0, 0.2, 2.68, polyg_m, bevel=0)
-box("左鄰木平台", -T - 11.5, 1.0, 6.5, -T - 9.0, 8.0, 6.65, wood, bevel=0.01)
-for k in range(8):
-    box(f"左鄰平台柱{k}", -T - 11.45, 1.0 + k * 1.0, 6.65, -T - 11.38, 1.07 + k * 1.0, 7.65, wood, bevel=0)
-box("左鄰平台扶手", -T - 11.5, 1.0, 7.6, -T - 11.35, 8.0, 7.7, wood, bevel=0)
-for k in range(4):
-    box(f"左鄰平台撐{k}", -T - 11.4, 1.5 + k * 2.0, 0, -T - 11.25, 1.65 + k * 2.0, 6.5, darksteel, bevel=0)
-for fl in range(1, 3):
-    zf = 3.4 + 3.2 * (fl - 1)
-    for yy in (3.0, 8.5):
-        box(f"左鄰側窗{fl}{yy}", -T - 9.03, yy, zf + 0.8, -T - 9.0, yy + 1.5, zf + 2.2, glass, bevel=0)
-        box(f"左鄰側窗內{fl}{yy}", -T - 8.6, yy, zf + 0.8, -T - 8.55, yy + 1.5, zf + 2.2, room_w, bevel=0)
-        for k in range(1, 8):
-            box(f"左鄰側格{fl}{yy}{k}", -T - 9.30, yy + k * 1.5 / 8 - 0.01, zf + 0.7, -T - 9.27, yy + k * 1.5 / 8 + 0.01, zf + 2.3, grille, bevel=0)
-        for z in (zf + 0.7, zf + 1.5, zf + 2.3):
-            box(f"左鄰側橫{fl}{yy}{z:.1f}", -T - 9.31, yy - 0.05, z - 0.012, -T - 9.0, yy + 1.55, z + 0.012, grille, bevel=0)
-cyl("左鄰側雨水管", -T - 9.08, 0.4, 0, 10.6, 0.045, rain_m, verts=12)
+# 左：34 號（Cliff 照片 IMG_8630/8631/8632）：三樓白色馬賽克磚、兩道拱形灰框跨二三樓、
+#     左側二三樓懸挑磁磚箱、一樓咖啡色木造斜頂車棚＋碎石拼花地、黃色球燈門柱、
+#     門柱左側鋼板門、轉角電線桿＋反光鏡、矮磁磚牆往左延伸，牆後松樹大樹與田。
+N34_W = 4.4
+NX0 = -T - N34_W; NX1 = -T
+n34_tile = M_tile("34號磁磚", (0.88, 0.88, 0.86, 1), size=0.10)
+n34_frame = M_tile("34號拱框磚", (0.62, 0.63, 0.64, 1), grout=(0.45, 0.46, 0.46, 1), size=0.06)
+NH = 3.4 + 3.2 * 2            # 10.0
+box("34_量體", NX0, 0.2, 0, NX1, D, NH + 0.12, n34_tile)
+for (a0, b0, a1, b1) in ((NX0, 0.15, NX1, 0.4), (NX0, D - 0.2, NX1, D), (NX0, 0.15, NX0 + 0.2, D)):
+    box(f"34_女兒牆{a0:.1f}{b0:.1f}", a0, b0, NH + 0.12, a1, b1, NH + 0.85, n34_tile, bevel=0.005)
+box("34_壓頂", NX0 - 0.03, 0.12, NH + 0.85, NX1, 0.43, NH + 0.92, white, bevel=0.01)
+box("34_屋頂", NX0 + 0.2, 0.4, NH + 0.12, NX1, D - 0.2, NH + 0.16, deck_m, bevel=0)
+box("34_樓梯間", NX0 + 0.4, 6.0, NH + 0.12, NX0 + 2.8, 9.5, NH + 2.6, M_simple("樓梯間灰", (0.30, 0.31, 0.32, 1), rough=0.7), bevel=0.01)
+for k in range(9):
+    x = NX0 + 0.3 + k * (N34_W - 0.4) / 8
+    cyl(f"34_欄杆柱{k}", x, 0.28, NH + 0.92, NH + 1.75, 0.02, steel, verts=8)
+box("34_欄杆扶手", NX0 + 0.3, 0.25, NH + 1.72, NX1 - 0.1, 0.31, NH + 1.78, steel, bevel=0)
+# 左側懸挑磁磚箱（二、三樓）
+for fl, (zb, zt) in enumerate(((3.6, 5.9), (6.8, 9.3))):
+    box(f"34_懸挑箱{fl}", NX0 - 1.0, 0.0, zb, NX0, 2.8, zt, n34_tile)
+    box(f"34_懸挑箱底{fl}", NX0 - 1.03, -0.03, zb - 0.08, NX0, 2.83, zb, white, bevel=0.005)
+    box(f"34_懸挑側窗{fl}", NX0 - 1.02, 0.7, zb + 0.7, NX0 - 1.0, 2.1, zt - 0.5, glass, bevel=0)
+    for k in range(1, 7):
+        y = 0.7 + k * 1.4 / 7
+        box(f"34_懸挑側格{fl}{k}", NX0 - 1.10, y - 0.01, zb + 0.6, NX0 - 1.08, y + 0.01, zt - 0.4, grille, bevel=0)
+# 兩道拱形灰框（二樓底 → 接近屋頂）
+def n34_arch(cx, aw=1.15):
+    r = aw / 2; zb = 3.55; zs = NH - 0.2 - r     # 半圓起拱線
+    box(f"34_拱內{cx:.1f}", cx - r, -0.01, zb, cx + r, 0.2, zs, n34_tile, bevel=0)
+    vv = [(cx - r * math.cos(math.pi * i / 20), -0.01, zs + r * math.sin(math.pi * i / 20)) for i in range(21)]
+    poly(f"34_拱頂內{cx:.1f}", vv, [tuple(range(21))], n34_tile, 0.02)
+    fw = 0.14
+    for sx in (cx - r - fw, cx + r):
+        box(f"34_拱框側{cx:.1f}{sx:.1f}", sx, -0.10, zb - 0.1, sx + fw, 0.2, zs, n34_frame, bevel=0.01)
+    box(f"34_拱框底{cx:.1f}", cx - r - fw, -0.10, zb - 0.18, cx + r + fw, 0.2, zb, n34_frame, bevel=0.01)
+    vo = [(cx - (r + fw) * math.cos(math.pi * i / 20), -0.10, zs + (r + fw) * math.sin(math.pi * i / 20)) for i in range(21)]
+    vi = [(cx - r * math.cos(math.pi * i / 20), -0.10, zs + r * math.sin(math.pi * i / 20)) for i in range(21)]
+    poly(f"34_拱框頂{cx:.1f}", vo + vi, [(i, i + 1, 22 + i, 21 + i) for i in range(20)], n34_frame, 0.10)
+    # 三樓：直條鐵窗
+    z0, z1 = 7.0, 8.6
+    box(f"34_3F窗{cx:.1f}", cx - r + 0.08, -0.02, z0, cx + r - 0.08, 0.0, z1, glass, bevel=0)
+    box(f"34_3F窗內{cx:.1f}", cx - r + 0.08, 0.9, z0, cx + r - 0.08, 0.95, z1, room_w, bevel=0)
+    for k in range(1, 9):
+        x = cx - r + 0.08 + k * (aw - 0.16) / 9
+        box(f"34_3F直{cx:.1f}{k}", x - 0.008, -0.12, z0 - 0.05, x + 0.008, -0.10, z1 + 0.05, grille, bevel=0)
+    for z in (z0 - 0.05, z0 + 0.8, z1 + 0.05):
+        box(f"34_3F橫{cx:.1f}{z:.1f}", cx - r + 0.05, -0.13, z - 0.012, cx + r - 0.05, -0.02, z + 0.012, grille, bevel=0)
+    box(f"34_冷氣孔{cx:.1f}", cx - 0.12, -0.015, 6.2, cx + 0.12, 0.0, 6.35, white, bevel=0)
+    # 二樓：中式格子鐵窗
+    z0, z1 = 3.9, 5.4
+    box(f"34_2F窗{cx:.1f}", cx - r + 0.08, -0.02, z0, cx + r - 0.08, 0.0, z1, glass, bevel=0)
+    box(f"34_2F窗內{cx:.1f}", cx - r + 0.08, 0.9, z0, cx + r - 0.08, 0.95, z1, room_w, bevel=0)
+    gx0, gx1 = cx - r + 0.05, cx + r - 0.05
+    for sx in (gx0, gx1 - 0.04):
+        box(f"34_2F框{cx:.1f}{sx:.1f}", sx, -0.14, z0 - 0.05, sx + 0.04, -0.02, z1 + 0.05, grille, bevel=0)
+    for z in (z0 - 0.05, z1 + 0.01):
+        box(f"34_2F框橫{cx:.1f}{z:.1f}", gx0, -0.14, z, gx1, -0.02, z + 0.04, grille, bevel=0)
+    for k in range(1, 4):   # 回字格：外框內一圈 + 十字
+        x = gx0 + k * (gx1 - gx0) / 4
+        box(f"34_2F格直{cx:.1f}{k}", x - 0.012, -0.13, z0 + (0.25 if k != 2 else 0), x + 0.012, -0.11, z1 - (0.25 if k != 2 else 0), grille, bevel=0)
+    for k in range(1, 5):
+        z = z0 + k * (z1 - z0) / 5
+        box(f"34_2F格橫{cx:.1f}{k}", gx0 + (0.2 if k in (1, 4) else 0), -0.13, z - 0.012, gx1 - (0.2 if k in (1, 4) else 0), -0.11, z + 0.012, grille, bevel=0)
+n34_arch(NX0 + 1.05)
+n34_arch(NX0 + 2.95)
+box("34_落水管箱", NX1 - 0.25, -0.12, 3.4, NX1 - 0.05, 0.2, NH + 0.1, n34_tile, bevel=0.005)
+# 一樓：前牆、格子窗、紅春聯
+box("34_1F窗", NX0 + 1.6, -0.02, 1.0, NX0 + 2.8, 0.0, 2.3, glass, bevel=0)
+box("34_1F窗內", NX0 + 1.6, 0.8, 1.0, NX0 + 2.8, 0.85, 2.3, room_w, bevel=0)
+for k in range(0, 7):
+    x = NX0 + 1.6 + k * 1.2 / 6
+    box(f"34_1F格直{k}", x - 0.012, -0.10, 0.98, x + 0.012, -0.08, 2.32, darksteel, bevel=0)
+for k in range(0, 7):
+    z = 1.0 + k * 1.3 / 6
+    box(f"34_1F格橫{k}", NX0 + 1.58, -0.10, z - 0.012, NX0 + 2.82, -0.08, z + 0.012, darksteel, bevel=0)
+red = bpy.data.materials["春聯紅"]
+box("34_春聯", NX0 + 3.15, -0.01, 1.3, NX0 + 3.3, 0.0, 2.1, red, bevel=0)
+box("34_福字", NX0 + 3.5, -0.01, 1.8, NX0 + 3.75, 0.0, 2.05, red, bevel=0)
+box("34_樓板帶", NX0, -0.12, 3.25, NX1, 0.2, 3.45, n34_tile, bevel=0.005)
+# 一樓咖啡色木造斜頂車棚（前低後高）
+wd = M_noise("34木", (0.06, 0.03, 0.015, 1), (0.11, 0.055, 0.028, 1), scale=3)
+PX0, PX1 = NX0 + 0.05, NX1 - 0.25
+for (x, y) in ((PX0, -CAN_D + 0.5), (PX1 - 0.14, -CAN_D + 0.5), (PX0, -0.4), (PX1 - 0.14, -0.4)):
+    box(f"34_木柱{x:.1f}{y:.1f}", x, y, 0, x + 0.14, y + 0.14, 3.0, wd, bevel=0.01)
+box("34_前樑", PX0 - 0.1, -CAN_D + 0.45, 2.75, PX1 + 0.1, -CAN_D + 0.65, 3.0, wd, bevel=0.01)
+for x in (PX0, PX1 - 0.14):
+    box(f"34_側樑{x:.1f}", x, -CAN_D + 0.45, 2.85, x + 0.14, 0.2, 3.05, wd, bevel=0.01)
+    s = box(f"34_斜撐{x:.1f}", x + 0.03, -CAN_D + 0.7, 2.0, x + 0.11, -CAN_D + 1.5, 2.08, wd, bevel=0)
+    s.rotation_euler = (math.radians(-40), 0, 0)
+bm = bmesh.new()
+v = [bm.verts.new(p) for p in ((PX0 - 0.4, -CAN_D - 0.1, 3.05), (PX1 + 0.3, -CAN_D - 0.1, 3.05),
+                               (PX1 + 0.3, 0.2, 3.45), (PX0 - 0.4, 0.2, 3.45))]
+bm.faces.new(v); me = bpy.data.meshes.new("34_棚頂"); bm.to_mesh(me); bm.free()
+o = link(bpy.data.objects.new("34_棚頂", me)); me.materials.append(wd)
+o.modifiers.new("s", "SOLIDIFY").thickness = 0.06
+box("34_封簷板", PX0 - 0.4, -CAN_D - 0.14, 2.92, PX1 + 0.3, -CAN_D - 0.08, 3.1, wd, bevel=0.005)
+for k in range(9):
+    x = PX0 + k * (PX1 - PX0) / 8
+    bm = bmesh.new()   # 椽沿棚頂下緣，前 3.05 → 後 3.45
+    vv = [bm.verts.new(q) for q in ((x - 0.03, -CAN_D, 2.95), (x + 0.03, -CAN_D, 2.95), (x + 0.03, 0.2, 3.35), (x - 0.03, 0.2, 3.35))]
+    bm.faces.new(vv); me = bpy.data.meshes.new(f"34_椽{k}"); bm.to_mesh(me); bm.free()
+    o = link(bpy.data.objects.new(f"34_椽{k}", me)); me.materials.append(wd); o.modifiers.new("s", "SOLIDIFY").thickness = 0.10
+# 碎石拼花地
+stone_m = M_noise("碎石拼花", (0.18, 0.18, 0.18, 1), (0.42, 0.41, 0.38, 1), scale=9, bump=0.6)
+box("34_拼花地", NX0, -CAN_D - 0.55, 0, NX1, 0.2, 0.025, stone_m, bevel=0)
+# 門柱（黃球燈、電表）＋門柱左側鋼板門＋右側通往後院的鐵網
+GY = -CAN_D - 0.05
+box("34_門柱", NX0 - 0.15, GY - 0.35, 0, NX0 + 0.35, GY + 0.15, 1.95, n34_tile, bevel=0.01)
+box("34_門柱帽", NX0 - 0.18, GY - 0.38, 1.95, NX0 + 0.38, GY + 0.18, 2.02, white, bevel=0.01)
+lamp_m = M_simple("黃球燈", (1.0, 0.78, 0.15, 1), rough=0.3, emit=(1.0, 0.75, 0.3, 1), emit_str=(6.0 if NIGHT else 0.3))
+o = bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(NX0 + 0.1, GY - 0.1, 2.14))
+bpy.context.active_object.name = "34_球燈"; bpy.context.active_object.data.materials.append(lamp_m)
+box("34_電表箱", NX0 - 0.05, GY - 0.38, 1.2, NX0 + 0.25, GY - 0.35, 1.55, M_simple("電表灰", (0.55, 0.56, 0.56, 1), rough=0.5), bevel=0.01)
+box("34_電表紅", NX0 + 0.0, GY - 0.40, 0.9, NX0 + 0.18, GY - 0.37, 1.1, M_simple("電表紅", (0.5, 0.08, 0.06, 1), rough=0.5), bevel=0.005)
+box("34_鋼板門", NX0 - 1.25, GY - 0.2, 0.05, NX0 - 0.15, GY - 0.16, 1.55, M_simple("鋼板門", (0.55, 0.55, 0.53, 1), rough=0.35, metal=0.7), bevel=0.005)
+box("34_門柱左", NX0 - 1.45, GY - 0.3, 0, NX0 - 1.25, GY + 0.1, 1.6, n34_tile, bevel=0.01)
+meshf = M_simple("鐵絲網", (0.25, 0.27, 0.25, 1), rough=0.5, metal=0.6, alpha=0.35)
+box("34_側網", NX0 + 0.1, GY + 0.2, 0, NX0 + 0.13, -0.6, 1.7, meshf, bevel=0)
+for y in (GY + 0.2, -3.0, -0.6):
+    cyl(f"34_網柱{y:.1f}", NX0 + 0.12, y, 0, 1.75, 0.03, darksteel, verts=8)
+# 矮磁磚牆沿路往左 + 米色牆
+box("矮磁磚牆", -T - 14.0, GY - 0.25, 0, NX0 - 1.45, GY + 0.0, 1.25, n34_tile, bevel=0.01)
+box("矮牆壓頂", -T - 14.0, GY - 0.28, 1.25, NX0 - 1.45, GY + 0.03, 1.3, white, bevel=0.005)
+box("米色牆", -T - 22.0, GY - 0.25, 0, -T - 14.0, GY + 0.0, 1.35, M_noise("米牆", (0.66, 0.60, 0.48, 1), (0.74, 0.68, 0.56, 1), scale=3), bevel=0.01)
+# 反光鏡
+cyl("反光鏡桿", NX0 - 4.3, GY - 0.55, 0, 2.6, 0.03, M_simple("鏡桿", (0.75, 0.75, 0.77, 1), rough=0.3, metal=0.8), verts=10)
+bpy.ops.mesh.primitive_uv_sphere_add(radius=0.42, location=(NX0 - 4.3, GY - 0.66, 2.75), scale=(1, 0.18, 1))
+mo = bpy.context.active_object; mo.name = "反光鏡"; mo.rotation_euler = (0, 0, math.radians(-30))
+mo.data.materials.append(M_simple("凸面鏡", (0.9, 0.9, 0.9, 1), rough=0.03, metal=1.0))
+cyl("反光鏡框", NX0 - 4.3, GY - 0.62, 2.75, 2.76, 0.45, M_simple("鏡框橘", (0.75, 0.30, 0.08, 1), rough=0.5), verts=32, axis="Y").rotation_euler = (math.radians(90), 0, math.radians(-30))
 # 右：一排三樓＋整片鐵皮屋頂，弧形採光罩車棚（灰、綠、灰）
 xr = W + T
 row_house(xr, 5.0, 3, 2, style="grille", canopy="curved", tank=False, fullroof=2, grid4f=True)
@@ -1158,14 +1269,14 @@ def shrub(name, x, y, r, seed, mat=None, count=2500):
     ps.seed = seed; e.show_instancer_for_render = False
 
 # 左側巷子 + 庭園（照片 35：咖啡色斜屋頂鄰居外側是巷子、圍牆與大樹、香蕉）
-LX = -T - 9.0            # 左鄰外牆
-box("巷子路面", LX - 3.2, -CAN_D - 0.5, 0, LX, D + 6, 0.02, asph2, bevel=0)
-box("庭園圍牆", LX - 3.5, -CAN_D + 1.0, 0, LX - 3.2, D + 6, 1.6, M_noise("圍牆", (0.62, 0.58, 0.50, 1), (0.74, 0.70, 0.62, 1), scale=3), bevel=0.01)
-box("庭園地", LX - 30, -CAN_D + 1.0, 0, LX - 3.5, D + 25, 0.03, grass_m, bevel=0)
+LX = -T - 4.4            # 34 號外牆（無巷子，牆後即庭園）
+box("庭園地", LX - 30, -CAN_D + 0.1, 0, LX - 1.3, D + 25, 0.03, grass_m, bevel=0)
 tree("庭園大樹1", LX - 7.0, 2.0, 8.5, 3.2, 11)
 tree("庭園大樹2", LX - 11.0, 9.0, 10.0, 3.8, 12)
 tree("庭園大樹3", LX - 6.5, 13.0, 7.5, 3.0, 13)
 tree("庭園樹4", LX - 15.0, 0.0, 9.0, 3.4, 14)
+tree("牆後大樹", NX0 - 4.2, -1.8, 8.5, 3.6, 15)          # 照片 IMG_8632：矮牆後大樹
+shrub("牆後松", NX0 - 2.6, -3.2, 1.5, 33, mat=M_leaf("松葉", (0.03, 0.10, 0.04, 1)), count=5000)
 banana("香蕉1", LX - 4.6, -1.0, 3.0, 21); banana("香蕉2", LX - 5.4, 5.0, 3.3, 22); banana("香蕉3", LX - 4.4, 9.5, 2.8, 23)
 shrub("灌木1", LX - 4.2, -2.5, 0.9, 31); shrub("灌木2", LX - 4.0, 3.0, 0.8, 32)
 for i, (bx, by) in enumerate([(-20, 30), (-30, 20), (-25, 45), (-12, 40), (40, 35), (55, 30), (-45, 10)]):
@@ -1223,7 +1334,8 @@ def catenary(name, p0, p1, sag, r=0.008, n=40):
     return o
 
 PY = RY0 - 0.6
-P1 = pole("電線桿1", LX - 2.0, PY, 11.0, lamp=True)
+P1 = pole("電線桿1", NX0 - 0.95, -CAN_D - 0.35, 11.0, lamp=True)
+box("電線桿1_擴音器", NX0 - 0.80, -CAN_D - 0.55, 8.2, NX0 - 0.55, -CAN_D - 0.25, 8.5, M_simple("擴音器", (0.1, 0.1, 0.1, 1), rough=0.5), bevel=0.02)
 P2 = pole("電線桿2", xr + 21.0, PY, 11.0)
 P0 = (-48.0, PY, 11.0)
 for k, (dz, dy, sag, r) in enumerate([(-0.55, -0.8, 0.55, 0.010), (-0.55, 0.0, 0.6, 0.010), (-0.55, 0.8, 0.55, 0.010),
