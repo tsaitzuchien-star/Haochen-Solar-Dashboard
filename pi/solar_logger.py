@@ -1060,7 +1060,8 @@ class HomeWatch(threading.Thread):
         return hashlib.sha256(k["key"].encode()).hexdigest()
 
     def _login(self, mc):
-        if mc.refresh():
+        # 續期 (passToken 換新憑證) 成功、拿去查還是被拒 (HTTP 426)：小米要的是真的重新登入，直接走 QR，不再續期
+        if not getattr(self, "need_fresh", False) and mc.refresh():
             self.login = "ok"
             return True
         self.login = "need"
@@ -1080,7 +1081,7 @@ class HomeWatch(threading.Thread):
         self._save()
         try:
             if mc.qr_wait(q):
-                self.login = "ok"
+                self.login, self.need_fresh = "ok", False
                 send_line(self.cfg, "✅ 小米帳號登入成功，網站 3D 小窩開始顯示家電狀態（之後會自動續期）。")
                 return True
         finally:
@@ -1119,6 +1120,8 @@ class HomeWatch(threading.Thread):
                     self.devices, self.t, self.login = mc.read_states(), time.time(), "ok"
             except mi_cloud.AuthError as e:
                 print(f"小米雲端：{e}", flush=True)
+                if "426" in str(e):                   # 續期過了還是 426 → 需要重新掃 QR 登入
+                    self.need_fresh = True
                 mc.s.pop("service_token", None)
                 try:
                     self._login(mc)
