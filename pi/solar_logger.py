@@ -305,8 +305,9 @@ _cpu_prev = None
 
 
 def _read(path, default=None):
+    # errors="replace"：記錄檔被截斷時可能切在中文字中間 (12/14 auto_update.log 讀到半個字，整個服務一啟動就當掉)
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.read().strip()
     except OSError:
         return default
@@ -401,7 +402,10 @@ def snapshot(invd, listener):
 
 def pi_diag(stats):
     """樹莓派狀態再加上程式版本、自動更新紀錄、最近的重要訊息。"""
-    au = (_read(AUTO_UPDATE_LOG, "") or "").strip().splitlines()
+    try:
+        au = (_read(AUTO_UPDATE_LOG, "") or "").strip().splitlines()
+    except Exception:                               # noqa: BLE001  診斷資訊出錯絕不能讓整個服務停掉
+        au = []
     return stats | {"commit": VERSION, "auto_update": au[-1][:120] if au else None, "log": list(LOG_TAIL)}
 
 
