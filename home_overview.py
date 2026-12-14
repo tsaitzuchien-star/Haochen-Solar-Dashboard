@@ -19,12 +19,13 @@ RENDER_NIGHT_PATH = os.path.join(HERE, "assets", "house_render_night.jpg")
 # 標籤指到房子哪裡 (left %, top %)；擬真圖換上後依圖調整
 # 擬真渲染圖（render/build_house.py 的固定機位，16:10）上的位置
 CALLOUT_POS_RENDER = {   # v9 主鏡頭 (W/2-6, -19.5, 16.5)
-    "pv": (44, 5),        # 4F 屋頂太陽能板
+    "pv": (42, 6),        # 4F 屋頂太陽能板（標籤在左側）
     "batt": (46, 18),     # 4F 露台後太陽能機房
     "heater": (53, 57),   # 2F 前陽台電熱水器
     "grid": (63, 86),     # 1F 車棚右柱電表
     "load": (47, 40),     # 屋內用電 (3F)
 }
+CALLOUT_LEFT_RENDER = {"pv"}   # 這些標籤畫在點的左邊 (屋頂太靠圖片上緣)
 CALLOUT_POS = {
     "pv": (52, 16),       # 4F 鐵皮屋人字屋頂兩坡太陽能板
     "batt": (59, 27),     # 4F 太陽能機房 (逆變器、電池)
@@ -88,6 +89,9 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Noto Sans TC","
 .co .b small{display:block;font-size:9px;font-weight:400;letter-spacing:1px;color:#9CA3AF}
 .co .ln{width:1px;height:22px;margin:0 auto;background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0))}
 .co .dot{width:7px;height:7px;border-radius:50%;margin:-2px auto 0;box-shadow:0 0 10px currentColor}
+.co.lf{display:flex;align-items:center;transform:translate(calc(-100% + 4px),-50%)}
+.co.lf .ln{width:22px;height:1px;margin:0;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55))}
+.co.lf .dot{margin:0 0 0 -2px;flex:none}
 .hnote{position:absolute;left:12px;bottom:10px;right:12px;display:flex;justify-content:center}
 .hnote span{font-size:11px;color:#D1D5DB;background:rgba(6,12,10,.7);padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.1)}
 .today{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
@@ -204,7 +208,8 @@ def _house_svg(night):
 
 def _callout(key, value, label, color, pos=None):
     x, y = (pos or CALLOUT_POS)[key]
-    return (f'<div class="co" style="left:{x}%;top:{y}%"><div class="b" style="color:{color}">{value}<small>{_e(label)}</small></div>'
+    side = " lf" if pos is CALLOUT_POS_RENDER and key in CALLOUT_LEFT_RENDER else ""   # 太靠上的標籤改放左邊，免得被切掉
+    return (f'<div class="co{side}" style="left:{x}%;top:{y}%"><div class="b" style="color:{color}">{value}<small>{_e(label)}</small></div>'
             f'<div class="ln"></div><div class="dot" style="background:{color};color:{color}"></div></div>')
 
 
