@@ -264,7 +264,7 @@ def render(d):
     {nav("⚡ 能源", f"自給 {d['self_rate']:.0f}%" if d.get("self_rate") is not None else "—")}
     {nav("💡 燈光", f"{lights_on} 盞開著" if lights_on is not None else "—", on=bool(lights_on))}
     {nav("❄️ 冷氣", f"{ac_on} 台運轉" if ac_on is not None else "—", on=bool(ac_on))}
-    {nav("♨️ 熱水器", heater or "—", on=bool(heater and "加熱" in heater))}
+    {nav("♨️ 熱水器", heater or "—", on=(heater == "加熱中"))}
     {nav("🍓 樹莓派", "正常" if pi_ok else "離線" if pi_ok is False else "—")}
     {nav("📱 裝置", f"{dev_total} 個" if dev_total is not None else "—")}
   </div>
@@ -302,7 +302,7 @@ def render(d):
     P = CALLOUT_POS_RENDER if has_render else None
     co = (_callout("pv", f"{pv_v} {pv_u}", f"屋頂太陽能 {d['kwp']:g} kWp" if d.get("kwp") else "屋頂太陽能", C_PV, P)
           + _callout("batt", f"{soc if soc is not None else '—'}%", f"4F 電池 · {bt_word}", C_BAT, P)
-          + (_callout("heater", "加熱中" if heater and "加熱" in heater else "熱水器", "2F 儲熱熱水器", "#FB923C", P) if heater else "")
+          + (_callout("heater", heater if heater in ("加熱中", "保溫中") else "關閉", "2F 儲熱熱水器", "#FB923C", P) if heater else "")
           + _callout("grid", f"{gr_v} {gr_u}", "台電", C_GRID, P)
           + _callout("load", f"{ld_v} {ld_u}", "全屋用電", C_LOAD, P))
     note = d.get("house_note") or ("" if has_render else "示意圖")
