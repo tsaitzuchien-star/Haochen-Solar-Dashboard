@@ -204,7 +204,9 @@ class MiCloud:
             cookies={"userId": self.s["user_id"], "yetAnotherServiceToken": tok, "serviceToken": tok,
                      "locale": "zh_TW", "timezone": "GMT+08:00", "is_daylight": "0", "dst_offset": "0",
                      "channel": "MI_APP_STORE"})
-        if r.status_code in (401, 403):
+        # 426：小米拒絕這組舊的登入憑證 (2026-11 起，不是要升級程式)；跟 401/403 一樣先用 passToken 續期，
+        # 續期後還是被拒才當成登入失效 (會改用 LINE 傳 QR code 重新登入)
+        if r.status_code in (401, 403, 426):
             if _retry and self.refresh():
                 return self.api(path, data, False)
             raise AuthError(f"小米登入已失效 (HTTP {r.status_code})")
