@@ -271,7 +271,7 @@ def render(d):
     {nav("❄️ 冷氣", f"{ac_on} 台運轉" if ac_on is not None else "—", on=bool(ac_on))}
     {nav("♨️ 熱水器", heater or "—", on=(heater == "加熱中"))}
     {nav("🍓 樹莓派", "正常" if pi_ok else "離線" if pi_ok is False else "—")}
-    {nav("📱 裝置", f"{dev_total} 個" if dev_total is not None else "—")}
+    {nav("📱 裝置", "小米需登入" if d.get("mi_login") == "need" else f"{dev_total} 個" if dev_total is not None else "—")}
   </div>
 </div>"""
 

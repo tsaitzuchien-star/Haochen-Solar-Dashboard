@@ -1017,7 +1017,8 @@ HOME_STATE = os.path.join(HERE, "home_state.json")
 class HomeWatch(threading.Thread):
     """「澔宸 AI 智慧小窩」3D 圖的資料：背景每 60 秒用小米雲端讀全部米家裝置，每 5 分鐘讀 eWeLink 裝置。
     結果跟著每分鐘的上傳一起送到 Gist (snap["home"])，不會增加上傳次數。只讀，不控制。
-    - 小米需要登入時：自動用 LINE 傳 QR code 連結 (米家 App 掃一下就好；12 小時內最多傳一次)。
+    - 小米需要登入時：自動用 LINE 傳 QR code 連結 (米家 App 掃一下就好；LINE 送達後 12 小時內最多傳一次)，
+      同時把 QR 放進 Gist，家人連結的網站直接顯示；LINE 沒送到時會一直換新的 QR，網站隨時可掃。
     - 網站家人專用連結：第一次執行時產生隨機鑰匙 (pi/home_key.json，不上傳)，用 LINE 傳連結；
       Gist 只放鑰匙的 SHA-256，網站比對後才顯示燈、鐵捲門等「看得出有沒有人在家」的裝置。"""
 
@@ -1026,6 +1027,7 @@ class HomeWatch(threading.Thread):
         self.cfg = cfg
         self.devices, self.ew, self.t, self.ew_t = None, [], 0, 0
         self.login = "starting"
+        self.qr = None          # 目前有效的小米登入 QR (也放到 Gist，家人連結的網站直接顯示，不靠 LINE)
         self.key_sha = self._key()
         try:
             with open(HOME_STATE) as f:
@@ -1062,21 +1064,27 @@ class HomeWatch(threading.Thread):
             self.login = "ok"
             return True
         self.login = "need"
-        if time.time() - self.st.get("qr_sent", 0) < 12 * 3600:
+        # LINE 有送達才等 12 小時；LINE 沒送到 (例如每月額度用完) 就馬上再產生新的 QR，
+        # 讓網站 (家人連結) 隨時有一張有效的 QR 可以掃。
+        if self.st.get("qr_line_ok") and time.time() - self.st.get("qr_sent", 0) < 12 * 3600:
             return False
         q = mc.qr_start()
+        self.qr = {"img": q["qr"], "url": q.get("url"), "until": round(time.time() + q["timeout"])}
         msg = ("🔑 樹莓派需要登入小米帳號，才能在網站 3D 小窩顯示家裡燈與冷氣的狀態（只讀取、不會控制）。\n"
                f"用電腦打開這個網址會出現 QR code，用米家 App 右上角「+」→「掃一掃」掃描：\n{q['qr']}")
         if q.get("url"):
             msg += f"\n\n只有手機的話，直接用手機瀏覽器打開：\n{q['url']}"
         msg += f"\n\n{q['timeout'] // 60} 分鐘內有效；沒掃到的話 12 小時後會再傳一次。"
-        send_line(self.cfg, msg)
+        self.st["qr_line_ok"] = send_line(self.cfg, msg)
         self.st["qr_sent"] = time.time()
         self._save()
-        if mc.qr_wait(q):
-            self.login = "ok"
-            send_line(self.cfg, "✅ 小米帳號登入成功，網站 3D 小窩開始顯示家電狀態（之後會自動續期）。")
-            return True
+        try:
+            if mc.qr_wait(q):
+                self.login = "ok"
+                send_line(self.cfg, "✅ 小米帳號登入成功，網站 3D 小窩開始顯示家電狀態（之後會自動續期）。")
+                return True
+        finally:
+            self.qr = None
         return False
 
     def _ewelink(self):
@@ -1138,7 +1146,8 @@ class HomeWatch(threading.Thread):
         return None
 
     def summary(self):
-        return {"key_sha": self.key_sha, "login": self.login, "t": round(self.t) if self.t else None,
+        qr = self.qr if self.qr and self.qr["until"] > time.time() + 20 else None
+        return {"key_sha": self.key_sha, "login": self.login, "t": round(self.t) if self.t else None, "qr": qr,
                 "devices": (self.devices or []) + self.ew}
 
 

@@ -1027,8 +1027,27 @@ def overview_data():
         "t_room": ind.get("temp"), "t_cell": clim.get("cell_max"), "t_inv": inv_temp or None,
         "ac_txt": ("機房冷氣運轉中" if ac.get("on") else "機房冷氣關機") if ac else "",
         "heater_txt": (hw.get("t") or ("開啟" if hw.get("st") == "on" else "")) if hw.get("st") in ("on", "off") else None,
-        "home": home, "pi_ok": pi_ok,
+        "home": home, "pi_ok": pi_ok, "mi_login": hm.get("login"), "mi_qr": hm.get("qr"),
     }
+
+
+def mi_login_card(login, qr):
+    """小米雲端需要重新登入時，在網站 (家人連結) 直接顯示 QR，不必在 LINE 裡找 (LINE 額度用完時訊息根本送不到)。"""
+    if login != "need":
+        return
+    import html as _h
+    if qr and qr.get("img"):
+        left = max(0, round((qr.get("until") or 0) - datetime.now(TW_TZ).timestamp()) // 60)
+        phone = (f'<br>只有手機：<a href="{_h.escape(qr["url"])}" target="_blank" style="color:#60A5FA">用手機瀏覽器打開這個連結</a>'
+                 if qr.get("url") else "")
+        st.markdown(f"""<div class="card" style="color:#E5E7EB;font-size:14px;line-height:1.8;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <img src="{_h.escape(qr["img"])}" width="180" height="180" style="background:#fff;border-radius:8px;padding:6px">
+          <div><b>🔑 樹莓派需要登入小米帳號</b>，登入後才看得到燈光、冷氣等家電（只讀取、不會控制）。<br>
+          用<b>米家 App</b> 右上角「+」→「掃一掃」掃左邊的 QR，約 1 分鐘後重新整理本頁。<br>
+          這張 QR 約 {left} 分鐘內有效，過期樹莓派會自動換一張新的。{phone}</div></div>""", unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="card" style="color:#FBBF24;font-size:14px">🔑 樹莓派需要登入小米帳號：新的 QR 正在產生，'
+                    '約 5 分鐘內重新整理本頁就會出現在這裡。</div>', unsafe_allow_html=True)
 
 
 with tab_ov:
@@ -1036,12 +1055,15 @@ with tab_ov:
         _ov = overview_data()
         if home_authed():   # 私人 Gist 裡的擬真房子圖只給家人連結看；公開網址看到的是示意圖
             _ov["house_img_b64"] = load_house_render(get_secret("HOUSE_GIST_ID"), _live_tok, _ov["night"])
+        mi_login_card(_ov.get("mi_login"), _ov.get("mi_qr"))
         components.html(home_overview.render(_ov), height=1080, scrolling=True)
     except Exception as _e:   # 新分頁出錯不能拖垮其他分頁
         st.warning(f"家庭總覽暫時無法顯示：{_e}")
 
 with tab_home:
     _authed = home_authed()
+    _hm = home_map.build(live, _authed)
+    mi_login_card(_hm.get("login"), _hm.get("qr"))
     components.html(house_3d.render(live, _authed), height=624)
     _oth = house_3d.others_html(live, _authed)
     if _oth:
