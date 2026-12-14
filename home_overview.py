@@ -292,11 +292,11 @@ def render(d):
     night = d.get("night", False)
     local = RENDER_NIGHT_PATH if night and os.path.exists(RENDER_NIGHT_PATH) else RENDER_PATH
     has_render = bool(d.get("house_img_b64")) or os.path.exists(local)
-    if d.get("house_img_b64"):          # 私人 Gist 來的擬真圖（只給家人連結看）
-        art = f'<img src="data:image/jpeg;base64,{d["house_img_b64"]}" alt="">'
-    elif os.path.exists(local):
+    if os.path.exists(local):           # repo assets/ 的最新渲染圖優先（Cliff 12/13 同意公開）
         with open(local, "rb") as fh:
             art = f'<img src="data:image/jpeg;base64,{base64.b64encode(fh.read()).decode()}" alt="">'
+    elif d.get("house_img_b64"):        # 舊路線：私人 Gist 的圖（assets 沒有圖時才用）
+        art = f'<img src="data:image/jpeg;base64,{d["house_img_b64"]}" alt="">'
     else:
         art = _house_svg(d.get("night", False))
     P = CALLOUT_POS_RENDER if has_render else None
