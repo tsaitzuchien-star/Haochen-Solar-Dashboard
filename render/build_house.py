@@ -1044,10 +1044,7 @@ for (a0, b0, a1, b1) in ((NX0, 0.15, NX1, 0.4), (NX0, D - 0.2, NX1, D), (NX0, 0.
 box("34_壓頂", NX0 - 0.03, 0.12, NH + 0.85, NX1, 0.43, NH + 0.92, white, bevel=0.01)
 box("34_屋頂", NX0 + 0.2, 0.4, NH + 0.12, NX1, D - 0.2, NH + 0.16, deck_m, bevel=0)
 box("34_樓梯間", NX0 + 0.4, 6.0, NH + 0.12, NX0 + 2.8, 9.5, NH + 2.6, M_simple("樓梯間灰", (0.30, 0.31, 0.32, 1), rough=0.7), bevel=0.01)
-for k in range(9):
-    x = NX0 + 0.3 + k * (N34_W - 0.4) / 8
-    cyl(f"34_欄杆柱{k}", x, 0.28, NH + 0.92, NH + 1.75, 0.02, steel, verts=8)
-box("34_欄杆扶手", NX0 + 0.3, 0.25, NH + 1.72, NX1 - 0.1, 0.31, NH + 1.78, steel, bevel=0)
+# 34 號屋頂無鐵欄杆（Cliff 12/14 指正）
 # 左側懸挑磁磚箱（二、三樓）
 for fl, (zb, zt) in enumerate(((3.6, 5.9), (6.8, 9.3))):
     box(f"34_懸挑箱{fl}", NX0 - 1.0, 0.0, zb, NX0, 2.8, zt, n34_tile)
