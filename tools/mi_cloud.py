@@ -80,7 +80,10 @@ class MiCloud:
         self.s.setdefault("server", "cn")
         self.s.setdefault("agent", "".join(random.choice("ABCDE") for _ in range(13)))
         self.s.setdefault("device_id", "".join(random.choice(string.ascii_lowercase) for _ in range(16)))
-        self.ua = f"Android-7.1.1-1.0.0-ONEPLUS A3010-136-{self.s['agent']} APP/xiaomi.smarthome APPV/62830"
+        # 小米 2026-12 起擋舊版 App 識別 (HTTP 426 Upgrade Required)；格式跟 Xiaomi-cloud-tokens-extractor 現行版一致
+        rnd = hashlib.md5(str(self.s["agent"]).encode()).hexdigest()[:18]
+        rnd = "".join(chr(97 + int(c, 16) % 26) for c in rnd)
+        self.ua = f"{rnd}-{self.s['agent']} APP/com.xiaomi.mihome APPV/10.5.201"
         self.http = requests.Session()
         self._rooms, self._rooms_t, self._specs = {}, 0, None
         self._instances = None
