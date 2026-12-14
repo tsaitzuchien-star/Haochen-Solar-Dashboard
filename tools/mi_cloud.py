@@ -220,6 +220,32 @@ class MiCloud:
         return j.get("result")
 
     def devices(self):
+        """全部裝置。小米 2026-12 起停用舊的 /home/device_list (回 HTTP 426 Upgrade Required)，
+        改用新版：先查家庭清單 (自己的 + 別人分享的)，再逐一查 /v2/home/home_device_list；新版失敗才退回舊版。"""
+        try:
+            r = self.api("/v2/homeroom/gethome", {"fg": True, "fetch_share": True, "fetch_share_dev": True,
+                                                  "limit": 300, "app_ver": 7})
+            homes = [(h["id"], self.s["user_id"]) for h in (r or {}).get("homelist") or []]
+            try:
+                c = self.api("/v2/user/get_device_cnt", {"fetch_own": True, "fetch_share": True})
+                homes += [(h["home_id"], h["home_owner"])
+                          for h in ((c or {}).get("share") or {}).get("share_family") or []]
+            except (RuntimeError, requests.RequestException, ValueError):
+                pass
+            out, seen = [], set()
+            for hid, owner in homes:
+                res = self.api("/v2/home/home_device_list", {"home_owner": int(owner), "home_id": int(hid), "limit": 300,
+                                                             "get_split_device": True, "support_smart_home": True})
+                for d in (res or {}).get("device_info") or []:
+                    if d.get("did") not in seen:
+                        seen.add(d.get("did"))
+                        out.append(d)
+            if out:
+                return out
+        except AuthError:
+            raise
+        except (RuntimeError, requests.RequestException, ValueError, KeyError, TypeError) as e:
+            print(f"新版米家裝置清單失敗，改用舊版：{e}", flush=True)
         r = self.api("/home/device_list", {"getVirtualModel": True, "getHuamiDevices": 1, "get_split_device": False,
                                            "support_smart_home": True})
         return (r or {}).get("list") or []
