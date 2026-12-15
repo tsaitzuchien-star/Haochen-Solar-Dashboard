@@ -398,7 +398,7 @@ leafB    = M_leaf("樹葉B", (0.07, 0.15, 0.03, 1))
 banana_m = M_leaf("香蕉葉", (0.10, 0.22, 0.04, 1))
 bark     = M_noise("樹皮", (0.07, 0.05, 0.035, 1), (0.16, 0.12, 0.08, 1), scale=8, bump=0.6)
 grass_m  = M_noise("草地", (0.05, 0.10, 0.02, 1), (0.12, 0.20, 0.05, 1), scale=12, rough=(0.7, 0.95), bump=0.3)
-hill_m   = M_noise("遠山", (0.10, 0.17, 0.11, 1), (0.16, 0.24, 0.16, 1), scale=0.02, bump=0.0)
+hill_m   = M_noise("遠山", (0.12, 0.18, 0.16, 1), (0.17, 0.23, 0.21, 1), scale=0.02, bump=0.0)   # v11：帶霧氣的深綠
 field_m  = M_noise("農田", (0.09, 0.16, 0.04, 1), (0.20, 0.27, 0.08, 1), scale=0.05, bump=0.0)
 polyc_m  = M_simple("採光罩", (0.82, 0.84, 0.86, 1), rough=0.25, metal=0.3)
 polyg_m  = M_simple("綠色採光罩", (0.10, 0.28, 0.20, 1), rough=0.3, metal=0.2)
@@ -1464,7 +1464,7 @@ tree("庭園大樹1", LX - 7.0, 2.0, 8.5, 3.2, 11)
 tree("庭園大樹2", LX - 11.0, 9.0, 10.0, 3.8, 12)
 tree("庭園大樹3", LX - 6.5, 13.0, 7.5, 3.0, 13)
 tree("庭園樹4", LX - 15.0, 0.0, 9.0, 3.4, 14)
-tree("牆後大樹", NX0 - 4.2, -1.8, 8.5, 3.6, 15)
+tree("牆後大樹", PX0 - 3.2, -2.2, 9.0, 4.0, 15)   # v11：照片 no34_1，大樹就在反光鏡後面
 for i_ in range(34):   # 空拍照 41：34 號左側是一片濃密樹林
     tree(f"左林{i_}", rnd.uniform(LX - 24, LX - 2.5), rnd.uniform(-1.5, D + 12), rnd.uniform(6.0, 11.0), rnd.uniform(3.2, 4.8), 60 + i_, count=7000, leaf_size=0.26)
 # 34 號後方的深灰斜屋頂兩層樓（空拍照 41 左上）
@@ -1576,15 +1576,45 @@ hv = [[0.0] * (NX + 1) for _ in range(NY + 1)]
 for j in range(NY + 1):
     for i in range(NX + 1):
         x = -1800 + 3600 * i / NX
-        base = 90 + 70 * math.sin(i * 0.21 + 1.3) + 45 * math.sin(i * 0.53) + 25 * math.sin(i * 1.7 + 0.4)
+        base = 0.6 * (90 + 70 * math.sin(i * 0.21 + 1.3) + 45 * math.sin(i * 0.53) + 25 * math.sin(i * 1.7 + 0.4)) + 12 * math.sin(i * 3.1 + 0.7)
         hv[j][i] = max(0, base * (1 - abs(j - NY / 2) / (NY / 2)) ** 0.6) if 0 < j < NY else 0
-vs = [[bm.verts.new((-1800 + 3600 * i / NX, 900 + 120 * j, hv[j][i])) for i in range(NX + 1)] for j in range(NY + 1)]
+# v11：山在馬路那一側（4F 露台照片 IMG_6169 往馬路看得到山）
+vs = [[bm.verts.new((-1800 + 3600 * i / NX, -(900 + 120 * j), hv[j][i])) for i in range(NX + 1)] for j in range(NY + 1)]
 for j in range(NY):
     for i in range(NX):
         bm.faces.new([vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]])
 me = bpy.data.meshes.new("遠山"); bm.to_mesh(me); bm.free()
 o = link(bpy.data.objects.new("遠山", me)); me.materials.append(hill_m)
 for pg in me.polygons: pg.use_smooth = True
+# v11：馬路對面空地後方是田（露台照片 IMG_6169）
+box("對面農田", -400, -820, -0.01, 400, RY0 - 0.45 - RW - 30, 0.02, field_m, bevel=0)
+# 對街白色兩層樓（露台照片 IMG_6169 左前方、正上方空拍 40 左上）：白牆、二樓方格窗、一樓拱門、屋頂紅色邊條；前面一段淺綠鐵皮屋頂
+AX0, AX1 = 6.0, 13.0   # 露台照片：這棟看起來比空拍估的大
+AY1 = RY0 - 0.45 - RW - 0.8
+AY0 = AY1 - 8.5
+ZH = 11.0   # 三樓半（露台照片裡屋頂高過我們家女兒牆）
+box("對街白屋", AX0, AY0, 0, AX1, AY0 + 5.8, ZH, white_wall, bevel=0.02)
+poly("對街白屋頂", [(AX0 - 0.3, AY0 - 0.3, ZH), (AX1 + 0.3, AY0 - 0.3, ZH), (AX1 + 0.3, AY0 + 6.1, ZH + 0.8), (AX0 - 0.3, AY0 + 6.1, ZH + 0.8)], [(0, 1, 2, 3)],
+     M_corrugated("對街白屋頂", (0.86, 0.86, 0.84, 1), axis=1), 0.04)
+redt = M_simple("紅邊條", (0.55, 0.08, 0.06, 1), rough=0.5)
+for (a_, b_) in (((AX0 - 0.32, AY0 + 6.0), (AX1 + 0.32, AY0 + 6.2)), ((AX0 - 0.32, AY0 - 0.32), (AX0 - 0.22, AY0 + 6.2)), ((AX1 + 0.22, AY0 - 0.32), (AX1 + 0.32, AY0 + 6.2))):
+    box(f"對街白屋紅邊{a_[0]:.1f}{a_[1]:.1f}", a_[0], a_[1], ZH - 0.05, b_[0], b_[1], ZH + 0.85, redt, bevel=0)
+fy = AY0 + 5.8
+box("對街白屋2F窗", AX0 + 0.5, fy, 7.0, AX1 - 0.5, fy + 0.02, 8.5, glass, bevel=0)
+for k in range(13):
+    x = AX0 + 0.5 + k * (AX1 - AX0 - 1.0) / 12
+    box(f"對街白屋格直{k}", x - 0.015, fy + 0.02, 7.0, x + 0.015, fy + 0.06, 8.5, white, bevel=0)
+for k in range(4):
+    z = 7.0 + k * 0.5
+    box(f"對街白屋格橫{k}", AX0 + 0.5, fy + 0.02, z - 0.015, AX1 - 0.5, fy + 0.06, z + 0.015, white, bevel=0)
+box("對街白屋拱門", AX0 + 1.0, fy, 3.9, AX1 - 1.0, fy + 0.03, 6.2, M_simple("拱門暗", (0.10, 0.09, 0.08, 1), rough=0.9), bevel=0)
+box("對街鐵皮屋", AX0, AY0 + 5.8, 0, AX1, AY1, 3.4, white_wall, bevel=0.02)
+poly("對街鐵皮屋頂", [(AX0 - 0.2, AY0 + 5.8, 3.9), (AX1 + 0.2, AY0 + 5.8, 3.9), (AX1 + 0.2, AY1 + 0.2, 3.4), (AX0 - 0.2, AY1 + 0.2, 3.4)], [(0, 1, 2, 3)], nb_roofs[0], 0.04)
+rr_ = random.Random(31)   # 對街田邊的樹（喬木、香蕉）
+for i_ in range(14):
+    tree(f"對街樹{i_}", rr_.uniform(-25, 40), rr_.uniform(AY0 - 25, AY0 - 4), rr_.uniform(5.0, 9.0), rr_.uniform(2.5, 4.0), 200 + i_, count=4000, leaf_size=0.28)
+for i_ in range(10):
+    banana(f"對街香蕉{i_}", rr_.uniform(-15, 30), rr_.uniform(AY0 - 40, AY0 - 26), rr_.uniform(2.6, 3.4), 300 + i_)
 
 # ---------------------------------------------------------------- world / lights（午後斜陽，由左前方照進來；照片 03 的光線）
 SUN_ROT = math.radians(float(os.environ.get("HOUSE_SUN_AZ", "305")))   # 午後太陽在右前方，斜照立面，鐵窗與欄杆的影子才立體
