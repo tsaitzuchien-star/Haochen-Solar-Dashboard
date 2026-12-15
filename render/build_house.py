@@ -398,7 +398,7 @@ leafB    = M_leaf("樹葉B", (0.07, 0.15, 0.03, 1))
 banana_m = M_leaf("香蕉葉", (0.10, 0.22, 0.04, 1))
 bark     = M_noise("樹皮", (0.07, 0.05, 0.035, 1), (0.16, 0.12, 0.08, 1), scale=8, bump=0.6)
 grass_m  = M_noise("草地", (0.05, 0.10, 0.02, 1), (0.12, 0.20, 0.05, 1), scale=12, rough=(0.7, 0.95), bump=0.3)
-hill_m   = M_noise("遠山", (0.12, 0.18, 0.16, 1), (0.17, 0.23, 0.21, 1), scale=0.02, bump=0.0)   # v11：帶霧氣的深綠
+hill_m   = M_noise("遠山", (0.05, 0.10, 0.05, 1), (0.10, 0.16, 0.09, 1), scale=0.02, bump=0.0)   # v12：照片山是綠的   # v11：帶霧氣的深綠
 field_m  = M_noise("農田", (0.09, 0.16, 0.04, 1), (0.20, 0.27, 0.08, 1), scale=0.05, bump=0.0)
 polyc_m  = M_simple("採光罩", (0.82, 0.84, 0.86, 1), rough=0.25, metal=0.3)
 polyg_m  = M_simple("綠色採光罩", (0.10, 0.28, 0.20, 1), rough=0.3, metal=0.2)
@@ -677,7 +677,7 @@ ac_unit("4F 冷氣", 0.25, y0 - 0.34, z0 + 1.65, w=0.80, d=0.30, h=0.55)
 for k in range(2):
     box(f"4F 冷氣架{k}", 0.35 + k * 0.55, y0 - 0.40, z0 + 1.45, 0.38 + k * 0.55, y0, z0 + 1.65, M_simple("鍍鋅架", (0.55, 0.56, 0.57, 1), rough=0.4, metal=0.8), bevel=0)
 # 靠右鄰鐵皮牆斜放的鐵窗架（照片 IMG_6169 左下、IMG_6137 右下）
-rack = M_simple("舊鐵窗架", (0.62, 0.63, 0.64, 1), rough=0.45, metal=0.7)
+rack = M_simple("舊鐵窗架", (0.40, 0.41, 0.42, 1), rough=0.5, metal=0.7)
 rk = bpy.data.objects.new("4F 鐵窗架", None); scn.collection.objects.link(rk)
 for k in range(6):
     b_ = box(f"4F 鐵窗架直{k}", -0.015, k * 0.26, 0.0, 0.015, k * 0.26 + 0.03, 1.35, rack, bevel=0); b_.parent = rk
@@ -844,7 +844,7 @@ for i in range(9):
 # 3F 右側木層架
 box("3F層架", W - 0.95, YB - 0.45, Z3 + 0.14, W - 0.32, YB - 0.05, Z3 + 1.25, M_noise("層架木", (0.55, 0.38, 0.22, 1), (0.65, 0.47, 0.30, 1), scale=3), bevel=0.01)
 
-cyl("雨水管", W + 0.05, -0.18, zc_ + 0.1, ze, 0.045, rain_m, verts=14)
+cyl("雨水管", W + 0.05, -0.18, zc_ + 0.1, ZR + PARA - 0.15, 0.045, rain_m, verts=14)   # v12：只到露台女兒牆（4F 鐵皮屋在露台後方，前緣沒有屋簷可接；照片 IMG_6169 沒有立管）
 # ---------------------------------------------------------------- 白色小車（通用掀背車造型；不畫車牌、不畫廠牌標誌）
 paint = M_simple("白色車漆", (0.88, 0.89, 0.90, 1), rough=0.25)
 setin(paint.node_tree.nodes.get("Principled BSDF"), ["Coat Weight", "Clearcoat"], 1.0)
@@ -1481,7 +1481,7 @@ tree("庭園大樹1", LX - 7.0, 2.0, 8.5, 3.2, 11)
 tree("庭園大樹2", LX - 11.0, 9.0, 10.0, 3.8, 12)
 tree("庭園大樹3", LX - 6.5, 13.0, 7.5, 3.0, 13)
 tree("庭園樹4", LX - 15.0, 0.0, 9.0, 3.4, 14)
-tree("牆後大樹", PX0 - 3.2, -2.2, 9.0, 4.0, 15)   # v11：照片 no34_1，大樹就在反光鏡後面
+tree("牆後大樹", PX0 - 3.0, -3.6, 10.5, 3.4, 15)   # v12：空拍 41 大樹樹冠在電線桿左邊約 1 m 外；正上方 40 樹冠伸到路上   # v11：照片 no34_1，大樹就在反光鏡後面
 for i_ in range(34):   # 空拍照 41：34 號左側是一片濃密樹林
     tree(f"左林{i_}", rnd.uniform(LX - 24, LX - 2.5), rnd.uniform(-1.5, D + 12), rnd.uniform(6.0, 11.0), rnd.uniform(3.2, 4.8), 60 + i_, count=7000, leaf_size=0.26)
 # 34 號後方的深灰斜屋頂兩層樓（空拍照 41 左上）
@@ -1498,7 +1498,20 @@ poly("後方灰頂屋側翼頂", [(-T, D + 0.2, 6.2), (4.0, D + 0.2, 6.2), (4.0,
 for k in range(4):   # 前牆窗
     wx = GX0 + 1.5 + k * 2.6
     box(f"後方灰頂屋窗{k}", wx, GY0 - 0.02, 3.8, wx + 1.4, GY0, 5.2, glass, bevel=0)          # 照片 IMG_8632：矮牆後大樹
-shrub("牆後松", PX0 - 1.4, -3.2, 1.5, 33, mat=M_leaf("松葉", (0.03, 0.10, 0.04, 1)), count=5000)
+shrub("牆後松", PX0 - 1.6, -3.4, 1.4, 33, mat=M_leaf("松葉", (0.03, 0.10, 0.04, 1)), count=5000)
+# v12：34 號左邊庭園（空拍 41）是密灌木與小樹，不是空草地；路邊往左整排是密林
+for k_, (xx_, yy_, rr2_) in enumerate(((NX0 - 0.6, -1.2, 1.3), (NX0 + 0.6, -2.0, 1.1), (NX0 - 1.2, -3.2, 1.4), (PX0 - 1.0, -1.0, 1.2), (NX0 + 0.2, -4.4, 1.0))):
+    shrub(f"34庭園灌木{k_}", xx_, yy_, rr2_, 140 + k_, count=3500)
+tree("34庭園小樹", NX0 - 0.3, -2.4, 5.5, 2.2, 151, count=6000)
+rl_ = random.Random(91)
+for i_ in range(9):
+    tree(f"路邊密林{i_}", rl_.uniform(LX - 22, LX - 5), rl_.uniform(-5.5, -1.8), rl_.uniform(7.0, 11.0), rl_.uniform(3.4, 4.6), 160 + i_, count=7000, leaf_size=0.26)
+# v12：馬路對面、停車場矮牆左邊是密林（空拍 41 左下）
+box("對面林地", -60, -34, 0.0, -7.05, -13.1, 0.06, grass_m, bevel=0)
+for i_ in range(10):
+    tree(f"對面密林{i_}", rl_.uniform(-25, -9.0), rl_.uniform(-31, -15.0), rl_.uniform(7.0, 11.0), rl_.uniform(3.2, 4.5), 180 + i_, count=6000, leaf_size=0.27)
+for i_ in range(4):
+    banana(f"對面香蕉{i_}", rl_.uniform(-14, -8.2), rl_.uniform(-24, -14.5), rl_.uniform(2.6, 3.4), 190 + i_)
 banana("香蕉1", LX - 4.6, -1.0, 3.0, 21); banana("香蕉2", LX - 5.4, 5.0, 3.3, 22); banana("香蕉3", LX - 4.4, 9.5, 2.8, 23)
 shrub("灌木1", LX - 4.2, -2.5, 0.9, 31); shrub("灌木2", LX - 4.0, 3.0, 0.8, 32)
 for i, (bx, by) in enumerate([(-20, 30), (-30, 20), (-25, 45), (-12, 40), (40, 35), (55, 30), (-45, 10)]):
@@ -1521,15 +1534,17 @@ for k in range(60):
     box(f"溝蓋{k}", x + 0.02, RY0 - 0.42, 0.03, x + 0.98, RY0 - 0.03, 0.045, M_simple("溝蓋", (0.16, 0.16, 0.15, 1), rough=0.6, metal=0.5), bevel=0.003)
 box("道路", -60, RY0 - 0.45 - RW, -0.02, 80, RY0 - 0.45, 0.01, asph2, bevel=0)
 # 34 號轉角對面有一條岔路往外（空拍照 41；反光鏡就是為這個路口）
-LA0, LA1 = NX0 - 5.4, NX0 - 1.4
+LA0, LA1 = -6.8, 4.0   # v12：空拍 41/正上方 40：對面柏油區＝停車場（含停車格），左邊矮牆、牆外密林
 box("對面路邊L", -60, RY0 - 0.45 - RW - 12, -0.02, LA0, RY0 - 0.45 - RW, 0.05, concrete, bevel=0)
 box("對面路邊R", LA1, RY0 - 0.45 - RW - 12, -0.02, 80, RY0 - 0.45 - RW, 0.05, concrete, bevel=0)
-box("岔路", LA0, RY0 - 0.45 - RW - 45, -0.02, LA1, RY0 - 0.45 - RW + 0.01, 0.01, asph2, bevel=0)
+box("岔路", LA0, RY0 - 0.45 - RW - 22, -0.02, LA1, RY0 - 0.45 - RW + 0.01, 0.01, asph2, bevel=0)
+box("對面停車場矮牆", LA0 - 0.22, RY0 - 0.45 - RW - 22, 0, LA0, RY0 - 0.45 - RW - 0.3, 0.9, tile, bevel=0.01)
+box("對面紅磚段", LA0 - 0.22, RY0 - 0.45 - RW - 22, 0.9, LA0, RY0 - 0.45 - RW - 19.5, 1.1, M_simple("紅磚", (0.42, 0.12, 0.07, 1), rough=0.85), bevel=0)
 LOT = RY0 - 0.45 - RW - 1.4     # v10：停車格在馬路對面的空地裡（空拍 40/41），不是畫在馬路上
-for k in range(5):   # 對面停車格（照片 35）
-    x = -2 + k * 2.6
+for k in range(4):   # 對面停車格（照片 35；v12 正上方空拍 40：格子在我們家正對面偏右，不在白屋前）
+    x = -6.5 + k * 2.6
     box(f"停車格{k}", x, LOT - 5.0, 0.052, x + 0.08, LOT, 0.055, paint_w, bevel=0)
-box("停車格長線", -2, LOT - 0.08, 0.052, 8.5, LOT, 0.055, paint_w, bevel=0)
+box("停車格長線", -6.5, LOT - 0.08, 0.052, 1.4, LOT, 0.055, paint_w, bevel=0)
 box("補丁", 1.0, RY0 - 2.6, 0.01, 3.4, RY0 - 1.2, 0.016, M_noise("補丁柏油", (0.02, 0.02, 0.022, 1), (0.05, 0.05, 0.05, 1), scale=4), bevel=0.01)
 cyl("人孔蓋", 6.5, RY0 - 3.3, 0.005, 0.02, 0.32, M_simple("人孔", (0.10, 0.09, 0.08, 1), rough=0.6, metal=0.6), verts=32)
 box("黃色消防栓蓋", -1.5, RY0 - 2.0, 0.01, -1.2, RY0 - 1.7, 0.02, M_simple("黃漆", (0.7, 0.5, 0.05, 1), rough=0.6), bevel=0)
@@ -1581,6 +1596,10 @@ for k, (dz, dy, sag, r) in enumerate([(-0.55, -0.8, 0.55, 0.010), (-0.55, 0.0, 0
 catenary("進屋線1", (P1[0], P1[1], P1[2] - 3.4), (W - 0.1, -CAN_D - 0.1, 2.9), 0.35, 0.007)
 catenary("進屋線2", (P1[0], P1[1] + 0.3, P1[2] - 3.4), (LX + 4.0, -CAN_D - 0.1, 2.9), 0.25, 0.007)
 catenary("電信線", (P1[0], P1[1] - 0.3, 6.2), (P2[0], P2[1] - 0.3, 6.2), 0.9, 0.012)
+# v12：空拍 41 電線從轉角電線桿沿矮牆往馬路對面（-Y）拉過去
+P3 = pole("電線桿3", P1[0] - 1.6, LOT - 6.0, 10.0)
+for k, (dz, dx, sag, r) in enumerate([(-0.55, -0.6, 0.5, 0.014), (-0.55, 0.6, 0.5, 0.014), (-1.55, 0.0, 0.7, 0.018), (-3.4, 0.3, 0.9, 0.02)]):
+    catenary(f"電線過街{k}", (P1[0] + dx, P1[1], P1[2] + dz), (P3[0] + dx, P3[1], P3[2] + dz), sag, r)
 
 # 地面（遠方）+ 遠山 + 農田（照片 33：南投西側田野與山）
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, -0.03))
@@ -1588,13 +1607,17 @@ g = bpy.context.active_object
 for c in g.users_collection: c.objects.unlink(g)
 link(g); g.name = "地面"; g.scale = (2000, 2000, 1); g.data.materials.append(M_noise("街區地面", (0.20, 0.20, 0.19, 1), (0.34, 0.33, 0.30, 1), scale=0.15, rough=(0.7, 0.95), bump=0.05))
 bm = bmesh.new(); rnd = random.Random(7)
-NX, NY = 90, 6
+NX, NY = 180, 6
 hv = [[0.0] * (NX + 1) for _ in range(NY + 1)]
 for j in range(NY + 1):
     for i in range(NX + 1):
         x = -1800 + 3600 * i / NX
-        base = 0.6 * (90 + 70 * math.sin(i * 0.21 + 1.3) + 45 * math.sin(i * 0.53) + 25 * math.sin(i * 1.7 + 0.4)) + 12 * math.sin(i * 3.1 + 0.7)
-        hv[j][i] = max(0, base * (1 - abs(j - NY / 2) / (NY / 2)) ** 0.6) if 0 < j < NY else 0
+        ie = i * 90 / NX   # v12：頻率不隨網格細分改變（避免尖刺）
+        base = 0.6 * (90 + 70 * math.sin(ie * 0.21 + 1.3) + 45 * math.sin(ie * 0.53) + 18 * math.sin(ie * 1.7 + 0.4)) + 5 * math.sin(ie * 3.1 + 0.7)
+        # v12：露台照片山體在視線右方（x<0）、主峰約仰角 4–5°；左方（x>0）只剩低丘
+        mass = 1.0 + 1.1 * math.exp(-((x + 600) / 650) ** 2) + 0.4 * math.exp(-((x + 1400) / 400) ** 2)
+        side = 0.35 + 0.65 / (1 + math.exp((x - 150) / 120))
+        hv[j][i] = max(0, 1.25 * base * mass * side * (1 - abs(j - NY / 2) / (NY / 2)) ** 0.6) if 0 < j < NY else 0
 # v11：山在馬路那一側（4F 露台照片 IMG_6169 往馬路看得到山）
 vs = [[bm.verts.new((-1800 + 3600 * i / NX, -(900 + 120 * j), hv[j][i])) for i in range(NX + 1)] for j in range(NY + 1)]
 for j in range(NY):
@@ -1605,30 +1628,75 @@ o = link(bpy.data.objects.new("遠山", me)); me.materials.append(hill_m)
 for pg in me.polygons: pg.use_smooth = True
 # v11：馬路對面空地後方是田（露台照片 IMG_6169）
 box("對面農田", -400, -820, -0.01, 400, RY0 - 0.45 - RW - 30, 0.02, field_m, bevel=0)
+# v12：田裡的香蕉園帶（淺黃綠）與防風林帶（深綠），露台照片中景
+banana_f = M_noise("香蕉園", (0.16, 0.26, 0.04, 1), (0.30, 0.40, 0.09, 1), scale=0.8, bump=0.6)
+belt_m = M_noise("林帶", (0.03, 0.08, 0.02, 1), (0.07, 0.14, 0.04, 1), scale=2.5, bump=0.8)
+rb_ = random.Random(77)
+for k, (y0_, y1_, x0_, x1_) in enumerate(((-75, -110, -260, -20), (-150, -175, -340, 60), (-230, -270, -420, -60), (-330, -360, -500, 40))):
+    box(f"香蕉園帶{k}", x0_, y1_, 0, x1_, y0_, 2.8, banana_f, bevel=0.3)
+for k in range(260):
+    yb_ = rb_.choice((-95, -140, -200, -300, -420, -560)) + rb_.uniform(-6, 6)
+    xb_ = rb_.uniform(-520, 140)
+    r_ = rb_.uniform(2.2, 3.8) * (1 + abs(yb_) / 500)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=r_, location=(xb_, yb_, r_ * 0.55))
+    e_ = bpy.context.active_object; e_.scale = (1.3, 1.0, 0.75)
+    for c_ in e_.users_collection: c_.objects.unlink(e_)
+    link(e_); e_.name = f"林帶{k}"; e_.data.materials.append(belt_m)
+for k in range(10):   # 遠處白色農舍
+    xh_ = rb_.uniform(-450, 100); yh_ = rb_.uniform(-140, -500)
+    box(f"遠處農舍{k}", xh_, yh_, 0, xh_ + rb_.uniform(8, 20), yh_ + rb_.uniform(6, 12), rb_.uniform(4, 9), white_wall, bevel=0.05)
 # 對街白色兩層樓（露台照片 IMG_6169 左前方、正上方空拍 40 左上）：白牆、二樓方格窗、一樓拱門、屋頂紅色邊條；前面一段淺綠鐵皮屋頂
-AX0, AX1 = 6.0, 13.0   # 露台照片：這棟看起來比空拍估的大
-AY1 = RY0 - 0.45 - RW - 0.8
-AY0 = AY1 - 8.5
-ZH = 11.0   # 三樓半（露台照片裡屋頂高過我們家女兒牆）
-box("對街白屋", AX0, AY0, 0, AX1, AY0 + 5.8, ZH, white_wall, bevel=0.02)
-poly("對街白屋頂", [(AX0 - 0.3, AY0 - 0.3, ZH), (AX1 + 0.3, AY0 - 0.3, ZH), (AX1 + 0.3, AY0 + 6.1, ZH + 0.8), (AX0 - 0.3, AY0 + 6.1, ZH + 0.8)], [(0, 1, 2, 3)],
-     M_corrugated("對街白屋頂", (0.86, 0.86, 0.84, 1), axis=1), 0.04)
+AX0, AX1 = 7.4, 15.4   # v12：正上方空拍 40＋空拍 41 定 x（主體 x≥7.4、前雨遮 x≥6.7），露台照片定高度（四層）
+AY1 = RY0 - 0.45 - RW - 0.6
+fy = AY1 - 1.6            # 正面（前面一段 1F 淺色鐵皮雨遮）
+AY0 = fy - 9.5
+ZH = 13.6                 # 四層：頂層白色鐵皮加蓋（方格窗一整排）＋其下拱形鐵窗層（露台照片 IMG_6169）
+box("對街白屋", AX0, AY0, 0, AX1, fy, 10.2, white_wall, bevel=0.02)
+box("對街白屋頂層", AX0 + 0.05, AY0 + 0.05, 10.2, AX1 - 0.05, fy - 0.05, ZH, M_corrugated("對街頂層鐵皮", (0.86, 0.86, 0.83, 1), axis=0), bevel=0.01)
+poly("對街白屋頂", [(AX0 - 0.35, fy + 0.35, ZH), (AX1 + 0.35, fy + 0.35, ZH), (AX1 + 0.35, AY0 + 4.75, ZH + 1.3), (AX0 - 0.35, AY0 + 4.75, ZH + 1.3)], [(0, 1, 2, 3)],
+     M_corrugated("對街白屋頂", (0.80, 0.81, 0.80, 1), axis=1), 0.04)
+poly("對街白屋頂後", [(AX0 - 0.35, AY0 + 4.75, ZH + 1.3), (AX1 + 0.35, AY0 + 4.75, ZH + 1.3), (AX1 + 0.35, AY0 - 0.35, ZH), (AX0 - 0.35, AY0 - 0.35, ZH)], [(0, 1, 2, 3)],
+     M_corrugated("對街白屋頂", (0.80, 0.81, 0.80, 1), axis=1), 0.04)
+for xx_ in (AX0 - 0.05, AX1 + 0.05):   # 山牆三角（白鐵皮）
+    poly(f"對街白屋山牆{xx_:.1f}", [(xx_, fy, ZH), (xx_, AY0, ZH), (xx_, AY0 + 4.75, ZH + 1.3)], [(0, 1, 2)], white_wall, 0.03)
 redt = M_simple("紅邊條", (0.55, 0.08, 0.06, 1), rough=0.5)
-for (a_, b_) in (((AX0 - 0.32, AY0 + 6.0), (AX1 + 0.32, AY0 + 6.2)), ((AX0 - 0.32, AY0 - 0.32), (AX0 - 0.22, AY0 + 6.2)), ((AX1 + 0.22, AY0 - 0.32), (AX1 + 0.32, AY0 + 6.2))):
-    box(f"對街白屋紅邊{a_[0]:.1f}{a_[1]:.1f}", a_[0], a_[1], ZH - 0.05, b_[0], b_[1], ZH + 0.85, redt, bevel=0)
-fy = AY0 + 5.8
-box("對街白屋2F窗", AX0 + 0.5, fy, 7.0, AX1 - 0.5, fy + 0.02, 8.5, glass, bevel=0)
-for k in range(13):
-    x = AX0 + 0.5 + k * (AX1 - AX0 - 1.0) / 12
-    box(f"對街白屋格直{k}", x - 0.015, fy + 0.02, 7.0, x + 0.015, fy + 0.06, 8.5, white, bevel=0)
-for k in range(4):
-    z = 7.0 + k * 0.5
-    box(f"對街白屋格橫{k}", AX0 + 0.5, fy + 0.02, z - 0.015, AX1 - 0.5, fy + 0.06, z + 0.015, white, bevel=0)
-box("對街白屋拱門", AX0 + 1.0, fy, 3.9, AX1 - 1.0, fy + 0.03, 6.2, M_simple("拱門暗", (0.10, 0.09, 0.08, 1), rough=0.9), bevel=0)
-box("對街鐵皮屋", AX0, AY0 + 5.8, 0, AX1, AY1, 3.4, white_wall, bevel=0.02)
-poly("對街鐵皮屋頂", [(AX0 - 0.2, AY0 + 5.8, 3.9), (AX1 + 0.2, AY0 + 5.8, 3.9), (AX1 + 0.2, AY1 + 0.2, 3.4), (AX0 - 0.2, AY1 + 0.2, 3.4)], [(0, 1, 2, 3)], nb_roofs[0], 0.04)
+for xx_ in (AX0 - 0.40, AX1 + 0.30):   # 山牆紅色封簷板
+    for (ya_, yb_) in ((fy + 0.35, AY0 + 4.75), (AY0 + 4.75, AY0 - 0.35)):
+        za_ = ZH if ya_ in (fy + 0.35, AY0 - 0.35) else ZH + 1.3
+        zb_ = ZH if yb_ in (fy + 0.35, AY0 - 0.35) else ZH + 1.3
+        poly(f"對街紅封簷{xx_:.1f}{ya_:.1f}", [(xx_, ya_, za_ - 0.25), (xx_, yb_, zb_ - 0.25), (xx_, yb_, zb_ + 0.05), (xx_, ya_, za_ + 0.05)], [(0, 1, 2, 3)], redt, 0.08)
+for k_, xv_ in enumerate((AX0 + 2.2, AX0 + 3.6)):   # 屋頂兩支通風管
+    cyl(f"對街通風管{k_}", xv_, AY0 + 3.0, ZH + 0.8, ZH + 1.9, 0.14, steel, verts=12)
+    cyl(f"對街通風帽{k_}", xv_, AY0 + 3.0, ZH + 1.9, ZH + 2.05, 0.24, steel, verts=12)
+box("對街白屋頂層窗", AX0 + 0.4, fy, 10.7, AX1 - 0.4, fy + 0.02, 12.2, glass, bevel=0)
+for k in range(17):
+    x = AX0 + 0.4 + k * (AX1 - AX0 - 0.8) / 16
+    box(f"對街白屋格直{k}", x - 0.02, fy + 0.02, 10.7, x + 0.02, fy + 0.07, 12.2, white, bevel=0)
+for k in range(3):
+    z = 10.7 + k * 0.75
+    box(f"對街白屋格橫{k}", AX0 + 0.4, fy + 0.02, z - 0.02, AX1 - 0.4, fy + 0.07, z + 0.02, white, bevel=0)
+archd = M_simple("拱窗暗", (0.10, 0.09, 0.08, 1), rough=0.9)
+for k_, (xa_, xb_) in enumerate(((AX0 + 0.7, AX0 + 3.6), (AX0 + 4.4, AX1 - 0.7))):   # 三樓拱形鐵窗（照片：白色拱框＋直條鐵窗）
+    box(f"對街拱窗{k_}", xa_, fy, 7.3, xb_, fy + 0.02, 9.0, archd, bevel=0)
+    cx_, rx_ = (xa_ + xb_) / 2, (xb_ - xa_) / 2
+    arc_ = [(cx_ + rx_ * math.cos(math.pi * t / 12), fy + 0.01, 9.0 + 0.55 * math.sin(math.pi * t / 12)) for t in range(13)]
+    poly(f"對街拱頂{k_}", [(cx_, fy + 0.01, 9.0)] + arc_, [tuple([0] + list(range(1, 14)))], archd, 0.0)
+    for j_ in range(int((xb_ - xa_) / 0.14)):
+        xg_ = xa_ + 0.07 + j_ * 0.14
+        zt_ = 9.0 + 0.55 * math.sqrt(max(0.0, 1 - ((xg_ - cx_) / rx_) ** 2))
+        box(f"對街拱鐵{k_}_{j_}", xg_ - 0.012, fy + 0.03, 7.3, xg_ + 0.012, fy + 0.06, zt_, white, bevel=0)
+box("對街白屋二樓窗", AX0 + 1.2, fy, 4.4, AX1 - 1.2, fy + 0.02, 5.8, glass, bevel=0)
+box("對街鐵皮屋", AX0 - 0.7, fy, 0, AX1, AY1, 3.2, white_wall, bevel=0.02)
+poly("對街鐵皮屋頂", [(AX0 - 0.9, fy, 3.7), (AX1 + 0.2, fy, 3.7), (AX1 + 0.2, AY1 + 0.2, 3.2), (AX0 - 0.9, AY1 + 0.2, 3.2)], [(0, 1, 2, 3)], nb_roofs[0], 0.04)
+box("對街後棟深灰", AX1 + 0.3, AY0 - 2.0, 0, AX1 + 8.0, fy - 2.0, 9.5, M_simple("後棟灰牆", (0.30, 0.30, 0.29, 1), rough=0.8), bevel=0.02)
+# v12：露台照片左後方的施工中大樓（鷹架外包）
+SCx, SCy = 34.0, -62.0
+scaf = M_noise("鷹架網", (0.30, 0.27, 0.22, 1), (0.48, 0.44, 0.36, 1), scale=1.5, bump=0.4)
+box("施工大樓", SCx, SCy - 10.0, 0, SCx + 13.0, SCy, 33.0, scaf, bevel=0)
+for k in range(11):   # 樓層橫桿
+    box(f"施工大樓橫{k}", SCx - 0.15, SCy + 0.05, 3.0 * k + 2.8, SCx + 13.15, SCy + 0.2, 3.0 * k + 3.0, M_simple("鷹架鋼管", (0.55, 0.52, 0.46, 1), rough=0.5, metal=0.5), bevel=0)
 rr_ = random.Random(31)   # 對街田邊的樹（喬木、香蕉）
-for i_ in range(14):
+for i_ in range(18):
     tree(f"對街樹{i_}", rr_.uniform(-25, 40), rr_.uniform(AY0 - 25, AY0 - 4), rr_.uniform(5.0, 9.0), rr_.uniform(2.5, 4.0), 200 + i_, count=4000, leaf_size=0.28)
 for i_ in range(10):
     banana(f"對街香蕉{i_}", rr_.uniform(-15, 30), rr_.uniform(AY0 - 40, AY0 - 26), rr_.uniform(2.6, 3.4), 300 + i_)
@@ -1718,8 +1786,9 @@ elif A.cam == "nadir":    # 對照空拍照 40：正上方俯拍，馬路在畫�
     co.constraints.remove(tr); co.location = (1.0, 3.7, 44.0); co.rotation_euler = (0.0, 0.0, math.pi)
     cam.lens = 24; cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36; cam.dof.use_dof = False
 elif A.cam == "terrace":  # 對照 IMG_6169 (4F_2_terrace)：站在 4F 露台門口往馬路看，左邊是右鄰鐵皮牆
-    co.location = (W / 2 + 1.0, SB - 0.2, ZR + 1.6); target.location = (W / 2 + 0.2, -10.0, ZR - 0.6)
-    cam.lens = 16; cam.sensor_width = 36; cam.sensor_fit = "HORIZONTAL"; cam.dof.use_dof = False
+    # v12：用照片女兒牆兩端角點＋地平線反推：手機 0.5x（水平視角約 106°）、往右偏 3°、俯 8°
+    co.location = (3.0, SB - 0.1, ZR + 1.5); target.location = (3.0 - 13.4 * math.sin(math.radians(3)), SB - 0.1 - 13.4 * math.cos(math.radians(3)), ZR + 1.5 - 13.4 * math.tan(math.radians(8)))
+    cam.lens = 13.5; cam.sensor_width = 36; cam.sensor_fit = "HORIZONTAL"; cam.dof.use_dof = False
 elif A.cam == "door":     # 對照 IMG_6137 (4F_3_door_ac)：站在露台前緣回頭看 4F 拉門、左牆冷氣（手機 0.5x 超廣角）
     co.location = (W / 2, 0.3, ZR + 1.4); target.location = (W / 2, SB, ZR + 1.6)
     cam.lens = 16; cam.sensor_width = 36; cam.sensor_fit = "HORIZONTAL"; cam.dof.use_dof = False
