@@ -1363,6 +1363,7 @@ rnd = random.Random(42)
 for i in range(160):
     bx = rnd.uniform(-60, 80); by = rnd.uniform(D + 3, 120)
     if -22 < bx < 32 and by < D + 2: continue
+    if -16 < bx < 26 and by < D + 16: continue     # v11：這一區改放照片裡看得到的特定房子（灰瓦大屋、後排白色平頂屋）
     bw, bd, bh = rnd.uniform(5, 8), rnd.uniform(8, 14), rnd.choice([3.6, 6.8, 6.8, 10.0])
     box(f"遠屋{i}", bx, by, 0, bx + bw, by + bd, bh, nb_tiles[i % 4], bevel=0.02)
     for fl in range(int(bh // 3.3)):
@@ -1382,6 +1383,22 @@ for i in range(160):
         box(f"遠屋鐵皮{i}", bx + 0.2, by + 0.3, bh, bx + bw - 0.2, by + bd - 0.3, bh + 2.2, cream, bevel=0)
     elif rnd.random() < 0.6:
         cyl(f"遠屋水塔{i}", bx + bw / 2, by + bd / 2, bh, bh + 1.3, 0.55, tank_m, verts=24)
+
+# v11：右鄰後面的白色平頂三樓（空拍 41 右上、正上方空拍 40 左下）：屋頂樓梯間＋太陽能熱水器
+for k_, (hx0, hx1, tm_k) in enumerate(((5.6, 12.4, white_wall), (12.8, 19.8, nb_tiles[2]), (20.2, 26.0, white_wall))):
+    hy0, hy1, hh = D + 2.0, D + 12.0, 10.0
+    box(f"後排白屋{k_}", hx0, hy0, 0, hx1, hy1, hh, tm_k, bevel=0.02)
+    for (a0, b0, a1, b1) in ((hx0, hy0, hx1, hy0 + 0.2), (hx0, hy1 - 0.2, hx1, hy1), (hx0, hy0, hx0 + 0.2, hy1), (hx1 - 0.2, hy0, hx1, hy1)):
+        box(f"後排白屋女兒牆{k_}{a0:.1f}{b0:.1f}", a0, b0, hh, a1, b1, hh + 0.9, white_wall, bevel=0)
+    box(f"後排白屋頂{k_}", hx0 + 0.2, hy0 + 0.2, hh, hx1 - 0.2, hy1 - 0.2, hh + 0.04, deck_m, bevel=0)
+    box(f"後排白屋樓梯間{k_}", hx0 + 2.4, hy0 + 2.0, hh, hx0 + 4.8, hy0 + 5.2, hh + 2.6, white_wall, bevel=0.01)
+    box(f"後排白屋樓梯間頂{k_}", hx0 + 2.3, hy0 + 1.9, hh + 2.6, hx0 + 4.9, hy0 + 5.3, hh + 2.7, M_simple("灰色頂", (0.16, 0.16, 0.17, 1), rough=0.7), bevel=0)
+    for fl in range(3):
+        zf = 1.0 + fl * 3.3
+        box(f"後排白屋窗{k_}_{fl}", hx0 + 0.8, hy0 - 0.03, zf, hx1 - 0.8, hy0, zf + 1.6, M_simple("遠窗", (0.05, 0.06, 0.07, 1), rough=0.1), bevel=0)
+sh = box("後排太陽能熱水器板", -0.9, -0.6, -0.03, 0.9, 0.6, 0.03, pvm, bevel=0)
+sh.location = (9.6, D + 9.2, 10.0 + 0.9); sh.rotation_euler = (math.radians(-35), 0, 0)
+box("後排熱水器桶身", 8.7, D + 9.7, 10.0 + 1.3, 10.5, D + 10.2, 10.0 + 1.75, M_simple("熱水器桶", (0.85, 0.85, 0.84, 1), rough=0.3, metal=0.5), bevel=0.05)
 
 # ---------------------------------------------------------------- 植物：粒子葉片樹（取代球狀樹）
 leaf_proto = {}
