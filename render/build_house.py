@@ -26,7 +26,8 @@ ap.add_argument("--cpu", action="store_true", help="force CPU (testing only)")
 ap.add_argument("--save-blend", action="store_true")
 ap.add_argument("--car-model", default=os.environ.get("HOUSE_CAR_MODEL", r"D:\AI\home_render\car\car.glb"),
                 help="現成車子模型 (.glb/.gltf/.fbx/.obj)；存在就用它取代程式車")
-ap.add_argument("--cam", default="main", choices=["main", "car", "street", "aerial", "photo"], help="car = 車子近景；street = 路人視角")
+ap.add_argument("--cam", default="main", choices=["main", "car", "street", "aerial", "photo", "front", "nadir"],
+                help="car = 車子近景；street = 路人視角；photo/front/aerial/nadir = 對照照片 IMG_8630 / 03 / 41 / 40 的鏡頭")
 A = ap.parse_args(argv)
 os.makedirs(A.out, exist_ok=True)
 NIGHT = A.variant == "night"
@@ -1558,6 +1559,12 @@ elif A.cam == "aerial":   # 對照空拍照 41：正前方高空斜拍
     R_ = scn.render
 elif A.cam == "photo":    # 對照 Cliff 照片 IMG_8630：對街、手機高度、26 mm
     co.location = (0.2, -12.6, 1.5); target.location = (0.2, 0.0, 4.4); cam.lens = 22; cam.sensor_width = 36; cam.sensor_fit = "HORIZONTAL"; cam.dof.use_dof = False
+elif A.cam == "front":    # 對照照片 03：對街正面、手機直拍 (3:4)、約 26 mm 等效
+    co.location = (W / 2, -11.5, 1.5); target.location = (W / 2, 0.0, 4.6); cam.lens = 27
+    cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36; cam.dof.use_dof = False
+elif A.cam == "nadir":    # 對照空拍照 40：正上方俯拍，馬路在畫面上方
+    co.constraints.remove(tr); co.location = (1.0, 3.7, 44.0); co.rotation_euler = (0.0, 0.0, math.pi)
+    cam.lens = 24; cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36; cam.dof.use_dof = False
 elif A.cam == "street":
     co.location = (W / 2 - 6.5, RY0 - 0.45 - RW + 1.0, 1.6); target.location = (W / 2, 0, 5.2); cam.lens = 20
 else:
@@ -1570,6 +1577,8 @@ res = {"tiny": (480, 300), "test": (960, 600), "1080": (1920, 1080), "web": (200
 if A.variant == "turntable" and A.res == "4k": res = (3840, 2160)
 R.resolution_x, R.resolution_y = res; R.resolution_percentage = 100
 if A.cam == "photo": R.resolution_y = int(R.resolution_x * 0.75)
+if A.cam == "front": R.resolution_x, R.resolution_y = int(res[0] * 0.6), int(res[0] * 0.8)       # 3:4 直拍
+if A.cam == "nadir": R.resolution_x, R.resolution_y = int(res[0] * 0.5), int(res[0] * 0.5 * 2796 / 1290)
 R.film_transparent = False
 cy = scn.cycles
 cy.samples = A.samples; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.006
@@ -1616,6 +1625,8 @@ if A.variant == "turntable":
     print("[house] turntable done; encode: ffmpeg -framerate 24 -i frame_%04d.png -c:v libx264 -crf 16 -pix_fmt yuv420p house_turntable.mp4")
 else:
     name = "house_render_night" if NIGHT else "house_render"
+    if A.cam != "main":   # 比對鏡頭另存檔名，不會蓋掉網站用的主圖
+        name += f"_{A.cam}"
     tag = "" if A.res in ("web", "4k") else f"_{A.res}"
     R.image_settings.file_format = "JPEG"; R.image_settings.quality = 94
     R.filepath = os.path.join(A.out, f"{name}{tag}_{res[0]}.jpg")
