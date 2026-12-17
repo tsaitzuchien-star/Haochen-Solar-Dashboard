@@ -39,6 +39,8 @@ jobs:
         env:
           GROWATT_TOKEN: ${{ secrets.GROWATT_TOKEN }}
           LINE_TOKEN: ${{ secrets.LINE_TOKEN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          LIVE_GIST_ID: ${{ secrets.LIVE_GIST_ID }}
           BATT_FLOOR: ${{ vars.BATT_FLOOR }}
         run: python scripts/notify.py ${{ inputs.test && '--test' || '' }}
       - name: 記錄發送狀態

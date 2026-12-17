@@ -26,12 +26,16 @@ import solar_core as C  # noqa: E402
 clean = lambda v: (v or "").strip().strip('"').strip("'").strip() or None
 GROWATT_TOKEN = clean(os.environ.get("GROWATT_TOKEN"))
 LINE_TOKEN = clean(os.environ.get("LINE_TOKEN"))
+# 樹莓派即時資料 (私人 Gist)：用來發現樹莓派當機 / 斷線 (12/14 樹莓派當機半天沒人知道，熱水器保底沒加熱)
+GIST_TOKEN = clean(os.environ.get("GIST_TOKEN"))
+LIVE_GIST_ID = clean(os.environ.get("LIVE_GIST_ID"))
+PI_STALE_MIN = 15
 DEVICE_SN = os.environ.get("GROWATT_DEVICE_SN", "KQQ0N6200N")
 FLOOR = int(os.environ.get("BATT_FLOOR") or C.DISCHARGE_FLOOR)        # 放電下限 (%)，可在 GitHub 的 Variables 設定 BATT_FLOOR
 SITE = "https://haochen-solar-dashboard.streamlit.app/"
 STATE = ROOT / "data" / "notify_state.json"
 MAX_PER_DAY = 6
-COOLDOWN_H = {"offline": 6, "lowv": 6, "calib": 24, "fault": 6, "socv": 6, "socv_red": 2}
+COOLDOWN_H = {"pi_down": 3, "offline": 6, "lowv": 6, "calib": 24, "fault": 6, "socv": 6, "socv_red": 2}
 
 
 def growatt(endpoint, **data):
@@ -151,6 +155,32 @@ def main():
             msgs.append(("calib", f"🔧 電池顯示 {soc}%、逆變器停止充電，但電壓只有 {vbat:.1f} V（每顆 {vbat / 16:.2f} V，充滿應有 3.40 V 以上），"
                                   "BMS 電量可能偏高（假滿）。樹莓派會在條件持續 10 分鐘後自動用藍牙校正，並另外通知結果。"))
 
+    # 樹莓派還活著嗎：讀它上傳到 Gist 的最後時間
+    if GIST_TOKEN and LIVE_GIST_ID:
+        try:
+            r = requests.get(f"https://api.github.com/gists/{LIVE_GIST_ID}", timeout=15,
+                             headers={"Authorization": f"Bearer {GIST_TOKEN}", "Accept": "application/vnd.github+json"})
+            r.raise_for_status()
+            fj = r.json()["files"]["solar_live.json"]
+            content = fj["content"] if not fj.get("truncated") else requests.get(fj["raw_url"], timeout=15).text
+            pi_t = dt.datetime.fromisoformat(json.loads(content)["time"])
+            pi_age = (now - pi_t).total_seconds() / 60
+            print(f"樹莓派最後上傳 {pi_t:%m/%d %H:%M}（{pi_age:.0f} 分鐘前）")
+            if pi_age > PI_STALE_MIN:
+                net = rt is not None and age > 30      # 逆變器雲端也斷了 → 多半是家裡網路
+                if due("pi_down", COOLDOWN_H["pi_down"]):
+                    msgs.append(("pi_down", f"🍓 樹莓派已經 {pi_age:.0f} 分鐘沒有上傳資料（最後 {pi_t:%m/%d %H:%M}）。"
+                                 + ("逆變器雲端也同時斷線，多半是家裡網路 (4G 路由器) 斷了，請重開路由器。"
+                                    if net else "家裡網路看起來正常，可能是樹莓派當機或斷電。")
+                                 + "\n這段時間熱水器、機房冷氣的自動控制與電池校正都會暫停。\n"
+                                   "檢查方法：SSH 進樹莓派執行 journalctl -u solar-logger -n 20\n" + SITE))
+                state["pi_down_active"] = True
+            elif state.get("pi_down_active"):
+                msgs.append(("pi_up", f"✅ 樹莓派恢復上傳資料了（{pi_t:%H:%M}），自動控制已恢復。"))
+                state["pi_down_active"] = False
+        except Exception as e:                          # noqa: BLE001  讀不到 Gist 不影響其他通知
+            print(f"::warning::讀不到樹莓派即時資料：{e}")
+
     # 預報 (早上、晚上才需要)
     # GitHub 的排程常常延遲好幾小時，時段放寬：當天第一次在時段內執行就發
     morning = dt.time(6, 0) <= now.time() < dt.time(12, 0) and state.get("morning") != today
@@ -211,7 +241,7 @@ def main():
             print(f"::warning::月報失敗：{e}")
 
     for key, text in msgs:
-        if sent_today["n"] >= MAX_PER_DAY and not key.startswith(("fault", "socv", "lowv")):   # 安全相關通知不受每日上限限制
+        if sent_today["n"] >= MAX_PER_DAY and not key.startswith(("fault", "socv", "lowv", "pi_")):   # 安全相關通知不受每日上限限制
             print(f"今天已發 {MAX_PER_DAY} 則，略過：{key}")
             continue
         if line_send(text):
