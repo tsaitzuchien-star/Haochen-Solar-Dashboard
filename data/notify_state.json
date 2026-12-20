@@ -13,6 +13,6 @@
  },
  "morning": "2026-12-18",
  "evening": "2026-12-19",
- "fault_sig": "systemFault=256,warnCode=16",
+ "fault_sig": "warnCode=16",
  "monthly": "2026-12"
 }
