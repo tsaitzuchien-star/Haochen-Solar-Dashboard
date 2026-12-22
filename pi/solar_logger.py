@@ -6,8 +6,8 @@
   python pi/solar_logger.py           # 常駐執行 (install.sh 會設定成開機自動啟動)
   python pi/solar_logger.py --once    # 讀一次、印出結果後結束 (測試用)
 
-安全：逆變器用 Modbus 讀取指令 (功能碼 03/04)；唯一的寫入是 TouWriteTest (12/22 使用者同意)：
-只對 holding 10080 (TOU 時間段 4 的電量) 試寫一次 19 → 20。BMS 那條只接收、完全不發送。
+安全：逆變器用 Modbus 讀取指令 (功能碼 03/04)；唯一的寫入是 write_tou (12/22 使用者授權)：
+只寫 TOU 時間段 1–3 的電量 (holding 10056、10064、10072)，一次一格、寫完讀回比對。BMS 那條只接收、完全不發送。
 """
 import argparse
 import getpass
@@ -151,141 +151,7 @@ def read_inverter(ser):
     }
 
 
-# ---------------- 逆變器設定值觀察 (holding 暫存器，只讀) ----------------
-# 目的：找出「放電下限 SOC」存在哪一格，之後才可能讓樹莓派自動調整。
-# 做法：每 10 分鐘讀一次所有 holding 暫存器 (功能碼 03，只讀)，跟上一次比較；
-# 在 ShinePhone 改放電下限後，哪一格跟著變，那一格就是它。結果放進上傳資料，儀表板診斷資訊看得到。
-INV_SET_FILE = os.path.join(LOG_DIR, "inv_holding.json")
-
-
-class InvSettingsWatch:
-    EVERY = 600
-    RANGES = [(0, 125), (500, 125), (1000, 125), (3000, 250)]      # 不存在的區段逆變器會回例外，直接略過
-
-    def __init__(self):
-        self.last_scan = 0.0
-        self.prev = {}
-        self.changes = []           # 最近 12 筆變動：{"t", "reg", "old", "new"}
-        self.hits = {}              # 每格變動次數：一直在變的是計數器或時鐘，不是設定
-        self.scanned = None
-        try:
-            with open(INV_SET_FILE, encoding="utf-8") as f:
-                d = json.load(f)
-            self.prev = {int(k): v for k, v in (d.get("regs") or {}).items()}
-            self.changes = d.get("changes") or []
-        except (OSError, ValueError):
-            pass
-
-    def due(self):
-        return time.time() - self.last_scan >= self.EVERY
-
-    def scan(self, ser):
-        self.last_scan = time.time()
-        regs = {}
-        for start, length in self.RANGES:
-            for s in range(start, start + length, inv.CHUNK):
-                vals = inv.read_regs(ser, 1, inv.READ_HOLDING, s, min(inv.CHUNK, start + length - s))
-                time.sleep(0.05)
-                if vals:
-                    regs.update({s + i: v for i, v in enumerate(vals)})
-        if len(regs) < 50:              # 大部分沒讀到 (線路忙或干擾)：這次不算，免得誤判成「變動」
-            return
-        now = dt.datetime.now(TW).strftime("%m/%d %H:%M")
-        if self.prev:
-            for reg in sorted(regs):
-                old = self.prev.get(reg)
-                if old is not None and old != regs[reg] and not self._noisy(reg):
-                    self.hits[reg] = self.hits.get(reg, 0) + 1
-                    if self.hits[reg] > 4:
-                        self.changes = [c for c in self.changes if c["reg"] != reg]
-                        continue
-                    self.changes.append({"t": now, "reg": reg, "old": old, "new": regs[reg]})
-                    print(f"逆變器設定變動：holding {reg}  {old} → {regs[reg]}", flush=True)
-            self.changes = self.changes[-12:]
-        self.prev, self.scanned = {**self.prev, **regs}, now       # 這次沒讀到的格子保留上次的值
-        try:
-            os.makedirs(LOG_DIR, exist_ok=True)
-            with open(INV_SET_FILE, "w", encoding="utf-8") as f:
-                json.dump({"scanned": now, "regs": self.prev, "changes": self.changes}, f)
-        except OSError:
-            pass
-
-    @staticmethod
-    def _noisy(reg):
-        # 逆變器的時鐘 (holding 45–50 年月日時分秒) 每次都會變，不算設定變動
-        return 45 <= reg <= 50
-
-    def summary(self):
-        # 值在 16–100 之間的格子 = 可能是 SOC 類設定；放電下限一定在其中
-        cand = {r: v for r, v in self.prev.items() if 16 <= v <= 100 and not self._noisy(r)}
-        return {"scanned": self.scanned, "n": len(self.prev), "changes": self.changes, "soc_like": cand}
-
-
-class TouFinder:
-    """在更大的 holding 範圍找 TOU 六個時間段的 SOC (只讀，功能碼 03)。
-    12/22 面板上把六段設成 16、17、18、19、20、21%，但平常讀的 250 格沒有變動，表示它在別的區段。
-    每分鐘只掃 15 秒 (不影響每分鐘的記錄)，掃完一輪就停；進度存檔，重新啟動會接著掃。"""
-    END, STEP, SECONDS = 20000, 10, 15
-    FILE = os.path.join(LOG_DIR, "tou_find.json")
-    WANT = [16, 17, 18, 19, 20, 21]
-
-    def __init__(self):
-        self.pos, self.regs, self.hits = 0, {}, []
-        try:
-            with open(self.FILE, encoding="utf-8") as f:
-                d = json.load(f)
-            self.pos, self.hits = int(d["pos"]), d["hits"]
-            self.regs = {int(k): v for k, v in d["regs"].items()}
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-
-    def tick(self, ser):
-        if self.pos >= self.END:
-            return
-        t0, old = time.time(), ser.timeout
-        ser.timeout = 0.3                    # 不存在的區段只回 5 個 byte，縮短等待
-        try:
-            while self.pos < self.END and time.time() - t0 < self.SECONDS:
-                vals = inv.read_regs(ser, 1, inv.READ_HOLDING, self.pos, self.STEP)
-                if vals:
-                    self.regs.update({self.pos + i: v for i, v in enumerate(vals)})
-                self.pos += self.STEP
-                time.sleep(0.02)
-        finally:
-            ser.timeout = old
-        self.hits = self.find(self.regs)
-        if self.pos >= self.END:
-            print(f"TOU 搜尋完成：讀到 {len(self.regs)} 格，符合 {self.hits or '無'}", flush=True)
-        os.makedirs(LOG_DIR, exist_ok=True)
-        with open(self.FILE, "w", encoding="utf-8") as f:
-            json.dump({"pos": self.pos, "hits": self.hits, "regs": self.regs}, f)
-
-    @classmethod
-    def find(cls, regs):
-        """六個值依序出現、間隔固定 (1–12 格) 才算；也接受只放在高 / 低位元組，或乘以 10 的存法。"""
-        forms = {"原值": lambda v: v, "低位元組": lambda v: v & 0xFF, "高位元組": lambda v: v >> 8, "x10": lambda v: v / 10}
-        out = []
-        for a in sorted(regs):
-            for gap in range(1, 13):
-                at = [a + gap * i for i in range(6)]
-                if not all(x in regs for x in at):
-                    continue
-                for name, f in forms.items():
-                    if [f(regs[x]) for x in at] == cls.WANT:
-                        out.append({"start": a, "gap": gap, "form": name})
-                        break
-        return out[:5]
-
-    def summary(self):
-        blocks = []                          # 有回應的區段，例如 [[0, 124], [1000, 1124]]
-        for a in sorted(self.regs):
-            if blocks and a == blocks[-1][1] + 1:
-                blocks[-1][1] = a
-            else:
-                blocks.append([a, a])
-        return {"pos": self.pos, "end": self.END, "n": len(self.regs), "hits": self.hits, "blocks": blocks[:20]}
-
-
+# ---------------- 逆變器放電下限自動調整 (TOU 時間段 1–3 的電量) ----------------
 # TOU 六個時間段的電量設定：12/22 實機比對，面板設 16–21% 時 holding 10056 起每隔 8 格依序就是 16–21
 TOU_SOC_REGS = [10056 + 8 * i for i in range(6)]
 
@@ -303,78 +169,170 @@ def read_tou(ser):
             "t": dt.datetime.now(TW).strftime("%m/%d %H:%M")}
 
 
-class TouWriteTest:
-    """試寫一次：TOU 時間段 4 的電量 19 → 20 (功能碼 06，一次只寫一格)。
-    現值真的是 19 才寫；「已試過」先存檔再寫，當機重開也不會寫第二次；寫完讀回六段比對。"""
-    REG, OLD, NEW, HOURS = TOU_SOC_REGS[3], 19, 20, (0, 24)
-    FILE = os.path.join(LOG_DIR, "tou_write_test.json")
+def write_tou(ser, reg, value):
+    """寫一格 TOU 電量 (功能碼 06)；只准寫時間段 1–3，範圍 16–90。回傳逆變器的回覆說明。"""
+    if reg not in TOU_SOC_REGS[:3] or not 16 <= value <= 90:
+        raise ValueError(f"不允許寫入 {reg}={value}")
+    req = struct.pack(">BBHH", 1, 6, reg, value)
+    req += inv.crc16(req)
+    ser.reset_input_buffer()
+    ser.write(req)
+    resp = ser.read(8)
+    if resp == req:
+        return "已接受"
+    return f"拒絕（代碼 {resp[2]}）" if len(resp) >= 5 and resp[1] == 0x86 else "沒有正確回覆"
+
+
+class TouAuto:
+    """依電池電壓自動設定放電下限 (12/22 使用者授權全權控制；config.json 設 "tou_auto": false 可停用)。
+    - 平常 BASE；顯示電量準的時候用得到比較多電。
+    - 調高：沒在充電時，扣掉放電壓降後每顆平均 < 3.22 V (實際約剩 20%) 或最低電芯 < 3.15 V 持續 10 分鐘，
+      而顯示的電量比下限高 5% 以上 → BMS 顯示偏高，把下限設成「現在顯示的電量」，讓台電接手。
+      < 3.10 V 只等 2 分鐘。不會設得比現在電量高，所以不會為了調高而用台電充電。
+      12/17、12/18 (見底前 2–3 天) 每顆已經 3.19、3.16 V，顯示還有 43、38%，這個規則那時就會動作。
+    - 調回 BASE：4 組都真的充滿 (100% 且最高電芯 ≥ 3.43 V)，或見底歸零 (BMS 在低點校正)。
+    - 只寫時間段 1–3 的電量；每格寫完讀回比對，有別的格子變動或連續 3 次寫不進去就停用並發 LINE。"""
+    BASE, CAP, MAX_RAISE = 20, 90, 4
+    LOW_AVG, LOW_MIN, URGENT = 3.22, 3.15, 3.10
+    FILE = os.path.join(LOG_DIR, "tou_auto.json")
 
     def __init__(self, cfg):
-        self.cfg = cfg
+        self.cfg, self.enabled = cfg, bool(cfg.get("tou_auto", True))
+        self.low_since = self.urgent_since = self.seen = self.cell = None
         try:
             with open(self.FILE, encoding="utf-8") as f:
                 self.st = json.load(f)
         except FileNotFoundError:
-            self.st = {}
+            self.st = {"target": self.BASE, "why": "開始自動控制（12/20 見底時已校正，顯示的電量目前準）", "last_cal": 0}
         except (OSError, ValueError):
-            self.st = {"done": True, "result": "紀錄檔讀不到，為了安全不寫入"}
+            self.st = {"disabled": "紀錄檔讀不到"}
 
     def save(self):
         os.makedirs(LOG_DIR, exist_ok=True)
-        with open(self.FILE, "w", encoding="utf-8") as f:
+        tmp = self.FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.st, f, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
+        os.replace(tmp, self.FILE)
 
-    @classmethod
-    def _write(cls, ser):
-        req = struct.pack(">BBHH", 1, 6, cls.REG, cls.NEW)
-        req += inv.crc16(req)
-        ser.reset_input_buffer()
-        ser.write(req)
-        resp = ser.read(8)
-        if resp == req:
-            return "逆變器回覆已接受"
-        if len(resp) >= 5 and resp[1] == 0x86:
-            return f"逆變器拒絕（代碼 {resp[2]}）"
-        return "逆變器沒有正確回覆"
+    def line(self, text):
+        print(text.splitlines()[0], flush=True)
+        send_line(self.cfg, text + f"\n（樹莓派放電下限自動控制 {dt.datetime.now(TW):%H:%M}）")
 
-    def tick(self, ser, tou):
-        if self.st.get("done") or not tou or not self.HOURS[0] <= dt.datetime.now(TW).hour < self.HOURS[1]:
-            return
-        before = read_tou(ser)                     # 寫之前再讀一次最新的
-        if not before:
-            return                                 # 這次讀不到，下一分鐘再看 (還沒寫過)
-        at = self.REG - before["start"]
-        self.st = {"done": True, "t": dt.datetime.now(TW).strftime("%m/%d %H:%M"), "result": "已開始，結果未知"}
-        self.save()                                # 存檔失敗會丟出例外，就不會寫
-        if before["raw"][at] != self.OLD:
-            self.st["result"] = f"沒有寫入：時間段 4 現在是 {before['raw'][at]}%，不是 {self.OLD}%"
-        else:
-            reply = self._write(ser)
+    def stop(self, why):
+        self.st["disabled"] = why
+        self.st.pop("target", None)
+        self.save()
+        self.line(f"🔴 放電下限自動控制已停用：{why}\n請到面板 Operating Modes 第 2 頁確認時間段 1–3 的電量，並把這則傳給 Claude。")
+
+    def calibrated(self, soc, packs, now):
+        """真的充滿或見底歸零 → BMS 電量剛校正過。12 小時內只算一次。"""
+        full = self.st.setdefault("full", {})
+        for p in packs:
+            if p["soc"] >= 99 and max(p["cells"]) >= 3.43:
+                full[str(p["addr"])] = now
+        why = None
+        if len(packs) >= 4 and all(now - full.get(str(p["addr"]), 0) < 86400 for p in packs):
+            why = "電池真的充滿、電量已校正"
+        elif soc <= 2:
+            why = "電池見底、電量已歸零校正"
+        if not why or now - self.st.get("last_cal", 0) < 43200:
+            return None
+        self.st.update(last_cal=now, full={})
+        return why
+
+    def low(self, packs, now):
+        """電壓顯示快沒電了嗎；充電中電壓會被抬高，不判斷。回傳 None / "low" / "urgent"。"""
+        self.cell = None
+        if not packs or sum(p["curr"] for p in packs) > 2:
+            self.low_since = self.urgent_since = None
+            return None
+        sag = lambda p: max(-p["curr"], 0) * C.CELL_SAG_PER_A
+        avg = min(sum(p["cells"]) / len(p["cells"]) + sag(p) for p in packs)
+        low = min(min(p["cells"]) + sag(p) for p in packs)
+        self.cell = round(avg, 3)
+        self.low_since = (self.low_since or now) if avg < self.LOW_AVG or low < self.LOW_MIN else None
+        self.urgent_since = (self.urgent_since or now) if low < self.URGENT else None
+        if self.urgent_since and now - self.urgent_since >= 120:
+            return "urgent"
+        return "low" if self.low_since and now - self.low_since >= 600 else None
+
+    def apply(self, ser, target):
+        """一次寫一格、每格讀回比對。回傳 True 完成 / False 這次沒寫成 (下一分鐘再試)；異常時停用。"""
+        for reg in TOU_SOC_REGS[:3]:
+            before = read_tou(ser)
+            if not before:
+                return False
+            old = before["raw"][reg - before["start"]]
+            if old == target:
+                continue
+            reply = write_tou(ser, reg, target)
             after = None
             for _ in range(3):
-                time.sleep(2)
+                time.sleep(1)
                 after = read_tou(ser)
                 if after:
                     break
             if not after:
-                self.st["result"] = f"{reply}，但讀不回來，請看面板確認"
+                return False
+            diff = {before["start"] + i: (a, b) for i, (a, b) in enumerate(zip(before["raw"], after["raw"])) if a != b}
+            if not diff:
+                print(f"放電下限寫入沒有生效（{reply}）", flush=True)
+                return False
+            if diff != {reg: (old, target)}:
+                self.stop("寫入後有預期外的變動：" + "、".join(f"第 {k} 格 {a}→{b}" for k, (a, b) in diff.items()))
+                return False
+        return True
+
+    def tick(self, ser, invd, packs, tou):
+        if not self.enabled or self.st.get("disabled") or not invd or not tou:
+            return
+        now, soc, cur = time.time(), invd["soc"], tou["soc"][:3]
+        if not all(16 <= v <= 100 for v in cur) or not 0 <= soc <= 100:
+            return
+        day = str(dt.datetime.now(TW).date())
+        if self.st.get("day") != day:
+            self.st.update(day=day, raises=0)
+        # 面板 / App 手動改過 (連續兩次讀到一樣的新值才算)：先照手動的，直到電壓偏低或下次校正
+        want = self.st.get("set")
+        if "target" not in self.st and want and cur != want:
+            if self.seen == cur:
+                self.st["set"], self.seen = cur, None
+                self.save()
+                self.line(f"✋ 看到放電下限被手動改成 {'、'.join(map(str, cur))}%，先照你的設定；電壓偏低或下次充滿校正後才會再自動調整。")
             else:
-                diff = {before["start"] + i: (a, b) for i, (a, b) in enumerate(zip(before["raw"], after["raw"])) if a != b}
-                if diff == {self.REG: (self.OLD, self.NEW)}:
-                    self.st["result"] = f"成功：時間段 4 從 {self.OLD}% 變成 {self.NEW}%，其他格子都沒變（{reply}）"
-                elif not diff:
-                    self.st["result"] = f"沒有生效：六段都沒變（{reply}）"
-                else:
-                    self.st["result"] = "結果不如預期，請看面板：" + "、".join(f"第 {k} 格 {a}→{b}" for k, (a, b) in diff.items())
-        self.save()
-        print(f"TOU 試寫：{self.st['result']}", flush=True)
-        send_line(self.cfg, f"🔧 逆變器試寫（只寫這一次）\n{self.st['result']}。\n請到面板看時間段 4 的電量是不是一樣。"
-                            f"\n（樹莓派 {self.st['t']}）")
+                self.seen = cur
+            return
+        self.seen = None
+        why, low = self.calibrated(soc, packs, now), self.low(packs, now)
+        if why:
+            self.st.update(target=self.BASE, why=why)
+        elif low and "target" not in self.st and self.st["raises"] < self.MAX_RAISE:
+            new = min(int(soc), self.CAP)
+            if new >= min(cur) + (1 if low == "urgent" else 5):
+                self.st.update(target=new, raises=self.st["raises"] + 1,
+                               why=f"顯示 {soc}%，但每顆電壓只有 {self.cell:.2f} V，實際快沒電了，改由台電接手")
+        target = self.st.get("target")
+        if target is None:
+            if why:
+                self.save()
+            return
+        self.save()                                      # 先存目標，寫到一半重開會接著寫完
+        if self.apply(ser, target):
+            why = self.st.pop("why", "")
+            self.st.pop("target")
+            self.st.update(set=[target] * 3, fails=0, last=f"{dt.datetime.now(TW):%m/%d %H:%M} {'、'.join(map(str, cur))}% → {target}%：{why}")
+            self.save()
+            if cur != [target] * 3:
+                self.line(f"🔋 放電下限已調成 {target}%（原本 {'、'.join(map(str, cur))}%）\n原因：{why}。")
+        elif not self.st.get("disabled"):
+            self.st["fails"] = self.st.get("fails", 0) + 1
+            self.save()
+            if self.st["fails"] >= 3:
+                self.stop(f"連續 3 次寫不進去（想設成 {target}%）")
 
     def summary(self):
-        return self.st if self.st.get("done") else {"result": f"還沒試寫，等 {self.HOURS[0]}:00–{self.HOURS[1]}:00 執行"}
+        return {"enabled": self.enabled and not self.st.get("disabled"), "disabled": self.st.get("disabled"),
+                "last": self.st.get("last"), "cell": self.cell, "last_cal": self.st.get("last_cal")}
 
 
 # ---------------- BMS 旁聽 (背景執行緒，只接收) ----------------
@@ -450,7 +408,7 @@ def check_alerts(invd, packs, bms_age, inv_fail_s=0):
         low = min(packs, key=lambda p: min(p["cells"]))
         if min(low["cells"]) < 3.00 and low["curr"] < 0:
             out.append(("lowcell", "red", f"電池 #{low['addr']} 有電芯只剩 {min(low['cells']):.3f} V（快到 2.90 V 校正點），"
-                                          "請把逆變器放電下限 SOC 調高，讓台電接手"))
+                                          "樹莓派會自動調高放電下限讓台電接手；沒收到「放電下限已調成」的通知時請手動調高"))
         limit = 0.080 if avg >= 3.38 else 0.030
         for p in packs:
             if p["delta"] > limit:
@@ -1413,9 +1371,7 @@ def main():
         calib.thermo = thermo
     acauto = AcAuto(cfg, thermo) if not a.once else None
     heater = HeaterAuto(cfg) if not a.once else None
-    invset = InvSettingsWatch() if not a.once else None
-    toufind = TouFinder() if not a.once else None
-    toutest = TouWriteTest(cfg) if not a.once else None
+    touauto = TouAuto(cfg) if not a.once else None
     home = HomeWatch(cfg) if not a.once and cfg.get("home_watch", True) else None
     if home:
         home.start()
@@ -1456,18 +1412,13 @@ def main():
             print(json.dumps(snap, ensure_ascii=False, indent=1)[:3000])
             print("警示：", alerts or "無")
             return
-        if invset and invd and inv_ser:
+        if touauto and invd and inv_ser:
             try:
-                if invset.due():
-                    invset.scan(inv_ser)
-                snap["inv_settings"] = invset.summary()
-                toufind.tick(inv_ser)
-                snap["tou_find"] = toufind.summary()
                 snap["tou"] = read_tou(inv_ser)
-                toutest.tick(inv_ser, snap["tou"])
-                snap["tou_test"] = toutest.summary()
-            except Exception as e:                   # noqa: BLE001  觀察設定出錯不能影響記錄與上傳
-                print(f"讀取逆變器設定錯誤：{e}", flush=True)
+                touauto.tick(inv_ser, invd, snap["packs"], snap["tou"])
+                snap["tou_auto"] = touauto.summary()
+            except Exception as e:                   # noqa: BLE001  放電下限控制出錯不能影響記錄與上傳
+                print(f"放電下限自動控制錯誤：{e}", flush=True)
         if acauto:
             try:
                 acauto.tick(snap["packs"])

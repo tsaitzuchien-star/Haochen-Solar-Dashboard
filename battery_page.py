@@ -11,7 +11,7 @@ from datetime import datetime
 
 NOM_V = 51.2           # 磷酸鐵鋰 16 串標稱電壓
 REAL_AH = 323          # 每組實際容量；BMS 的「電池容量」設成 340 只是讓電流累加晚一點到 100%，好讓 3.45 V 先校正
-FLOOR = 16             # 逆變器放電下限 SOC % (跟 solar_core.DISCHARGE_FLOOR 一致)
+FLOOR = 20             # 逆變器放電下限 SOC %；app.py 會換成樹莓派讀到的實際設定
 
 
 def load_snapshot(path=None):

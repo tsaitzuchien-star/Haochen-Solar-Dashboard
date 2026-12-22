@@ -98,6 +98,13 @@ cd ~/Haochen-Solar-Dashboard
 - 想關掉這個功能：在 `pi/config.json` 加 `"home_watch": false`。
 - 金鑰檔 `pi/mi_cloud.json`、`pi/home_key.json` 只存在樹莓派上（權限 600），不會上傳到 GitHub。
 
+## 放電下限自動控制
+樹莓派每分鐘看電池電壓，自動設定逆變器 TOU 時間段 1–3 的電量（放電下限），每次調整都發 LINE：
+- 平常 20%。電壓顯示快沒電、但 BMS 顯示的電量偏高時，調高到當時的電量，讓台電接手；充滿或見底校正後調回 20%。
+- 在面板手動改過就先照手動的，直到電壓偏低或下次校正。
+- 停用：在 `pi/config.json` 加 `"tou_auto": false` 再 `sudo systemctl restart solar-logger`。
+- 被程式自己停用時（寫入異常），確認沒問題後刪掉 `~/solar_logs/tou_auto.json` 再重新啟動。
+
 ## 自動更新
 已用 `sudo bash pi/install_autoupdate.sh` 安裝後，樹莓派每 5 分鐘自動檢查 GitHub main：
 - 有新版就自動 `git pull`；改到樹莓派程式 (pi/、tools/ 等) 才重新啟動 solar-logger，並用 LINE 通知。
