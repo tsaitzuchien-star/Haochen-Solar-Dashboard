@@ -149,6 +149,76 @@ def read_inverter(ser):
     }
 
 
+# ---------------- 逆變器設定值觀察 (holding 暫存器，只讀) ----------------
+# 目的：找出「放電下限 SOC」存在哪一格，之後才可能讓樹莓派自動調整。
+# 做法：每 10 分鐘讀一次所有 holding 暫存器 (功能碼 03，只讀)，跟上一次比較；
+# 在 ShinePhone 改放電下限後，哪一格跟著變，那一格就是它。結果放進上傳資料，儀表板診斷資訊看得到。
+INV_SET_FILE = os.path.join(LOG_DIR, "inv_holding.json")
+
+
+class InvSettingsWatch:
+    EVERY = 600
+    RANGES = [(0, 125), (500, 125), (1000, 125), (3000, 250)]      # 不存在的區段逆變器會回例外，直接略過
+
+    def __init__(self):
+        self.last_scan = 0.0
+        self.prev = {}
+        self.changes = []           # 最近 12 筆變動：{"t", "reg", "old", "new"}
+        self.hits = {}              # 每格變動次數：一直在變的是計數器或時鐘，不是設定
+        self.scanned = None
+        try:
+            with open(INV_SET_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            self.prev = {int(k): v for k, v in (d.get("regs") or {}).items()}
+            self.changes = d.get("changes") or []
+        except (OSError, ValueError):
+            pass
+
+    def due(self):
+        return time.time() - self.last_scan >= self.EVERY
+
+    def scan(self, ser):
+        self.last_scan = time.time()
+        regs = {}
+        for start, length in self.RANGES:
+            for s in range(start, start + length, inv.CHUNK):
+                vals = inv.read_regs(ser, 1, inv.READ_HOLDING, s, min(inv.CHUNK, start + length - s))
+                time.sleep(0.05)
+                if vals:
+                    regs.update({s + i: v for i, v in enumerate(vals)})
+        if len(regs) < 50:              # 大部分沒讀到 (線路忙或干擾)：這次不算，免得誤判成「變動」
+            return
+        now = dt.datetime.now(TW).strftime("%m/%d %H:%M")
+        if self.prev:
+            for reg in sorted(regs):
+                old = self.prev.get(reg)
+                if old is not None and old != regs[reg] and not self._noisy(reg):
+                    self.hits[reg] = self.hits.get(reg, 0) + 1
+                    if self.hits[reg] > 4:
+                        self.changes = [c for c in self.changes if c["reg"] != reg]
+                        continue
+                    self.changes.append({"t": now, "reg": reg, "old": old, "new": regs[reg]})
+                    print(f"逆變器設定變動：holding {reg}  {old} → {regs[reg]}", flush=True)
+            self.changes = self.changes[-12:]
+        self.prev, self.scanned = {**self.prev, **regs}, now       # 這次沒讀到的格子保留上次的值
+        try:
+            os.makedirs(LOG_DIR, exist_ok=True)
+            with open(INV_SET_FILE, "w", encoding="utf-8") as f:
+                json.dump({"scanned": now, "regs": self.prev, "changes": self.changes}, f)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _noisy(reg):
+        # 逆變器的時鐘 (holding 45–50 年月日時分秒) 每次都會變，不算設定變動
+        return 45 <= reg <= 50
+
+    def summary(self):
+        # 值在 16–100 之間的格子 = 可能是 SOC 類設定；放電下限一定在其中
+        cand = {r: v for r, v in self.prev.items() if 16 <= v <= 100 and not self._noisy(r)}
+        return {"scanned": self.scanned, "n": len(self.prev), "changes": self.changes, "soc_like": cand}
+
+
 # ---------------- BMS 旁聽 (背景執行緒，只接收) ----------------
 class BmsListener(threading.Thread):
     def __init__(self, port, avoid=lambda: None):
@@ -1185,6 +1255,7 @@ def main():
         calib.thermo = thermo
     acauto = AcAuto(cfg, thermo) if not a.once else None
     heater = HeaterAuto(cfg) if not a.once else None
+    invset = InvSettingsWatch() if not a.once else None
     home = HomeWatch(cfg) if not a.once and cfg.get("home_watch", True) else None
     if home:
         home.start()
@@ -1225,6 +1296,13 @@ def main():
             print(json.dumps(snap, ensure_ascii=False, indent=1)[:3000])
             print("警示：", alerts or "無")
             return
+        if invset and invd and inv_ser:
+            try:
+                if invset.due():
+                    invset.scan(inv_ser)
+                snap["inv_settings"] = invset.summary()
+            except Exception as e:                   # noqa: BLE001  觀察設定出錯不能影響記錄與上傳
+                print(f"讀取逆變器設定錯誤：{e}", flush=True)
         if acauto:
             try:
                 acauto.tick(snap["packs"])
