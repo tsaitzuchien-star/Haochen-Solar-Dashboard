@@ -284,6 +284,23 @@ class TouFinder:
         return {"pos": self.pos, "end": self.END, "n": len(self.regs), "hits": self.hits, "blocks": blocks[:20]}
 
 
+# TOU 六個時間段的電量設定：12/22 實機比對，面板設 16–21% 時 holding 10056 起每隔 8 格依序就是 16–21
+TOU_SOC_REGS = [10056 + 8 * i for i in range(6)]
+
+
+def read_tou(ser):
+    """只讀 (功能碼 03)。回傳六段電量 (%) 與每段 8 格的原始值 (給辨認時間 / 功率 / 市電充電用)；讀不到回傳 None。"""
+    start, vals = TOU_SOC_REGS[0] - 7, []
+    for i in range(0, 56, 14):
+        v = inv.read_regs(ser, 1, inv.READ_HOLDING, start + i, 14)
+        if v is None:
+            return None
+        vals += v
+        time.sleep(0.03)
+    return {"soc": [vals[a - start] for a in TOU_SOC_REGS], "start": start, "raw": vals,
+            "t": dt.datetime.now(TW).strftime("%m/%d %H:%M")}
+
+
 # ---------------- BMS 旁聽 (背景執行緒，只接收) ----------------
 class BmsListener(threading.Thread):
     def __init__(self, port, avoid=lambda: None):
@@ -1369,6 +1386,7 @@ def main():
                 snap["inv_settings"] = invset.summary()
                 toufind.tick(inv_ser)
                 snap["tou_find"] = toufind.summary()
+                snap["tou"] = read_tou(inv_ser)
             except Exception as e:                   # noqa: BLE001  觀察設定出錯不能影響記錄與上傳
                 print(f"讀取逆變器設定錯誤：{e}", flush=True)
         if acauto:
