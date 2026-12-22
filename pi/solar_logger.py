@@ -219,6 +219,71 @@ class InvSettingsWatch:
         return {"scanned": self.scanned, "n": len(self.prev), "changes": self.changes, "soc_like": cand}
 
 
+class TouFinder:
+    """在更大的 holding 範圍找 TOU 六個時間段的 SOC (只讀，功能碼 03)。
+    12/22 面板上把六段設成 16、17、18、19、20、21%，但平常讀的 250 格沒有變動，表示它在別的區段。
+    每分鐘只掃 15 秒 (不影響每分鐘的記錄)，掃完一輪就停；進度存檔，重新啟動會接著掃。"""
+    END, STEP, SECONDS = 20000, 10, 15
+    FILE = os.path.join(LOG_DIR, "tou_find.json")
+    WANT = [16, 17, 18, 19, 20, 21]
+
+    def __init__(self):
+        self.pos, self.regs, self.hits = 0, {}, []
+        try:
+            with open(self.FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            self.pos, self.hits = int(d["pos"]), d["hits"]
+            self.regs = {int(k): v for k, v in d["regs"].items()}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def tick(self, ser):
+        if self.pos >= self.END:
+            return
+        t0, old = time.time(), ser.timeout
+        ser.timeout = 0.3                    # 不存在的區段只回 5 個 byte，縮短等待
+        try:
+            while self.pos < self.END and time.time() - t0 < self.SECONDS:
+                vals = inv.read_regs(ser, 1, inv.READ_HOLDING, self.pos, self.STEP)
+                if vals:
+                    self.regs.update({self.pos + i: v for i, v in enumerate(vals)})
+                self.pos += self.STEP
+                time.sleep(0.02)
+        finally:
+            ser.timeout = old
+        self.hits = self.find(self.regs)
+        if self.pos >= self.END:
+            print(f"TOU 搜尋完成：讀到 {len(self.regs)} 格，符合 {self.hits or '無'}", flush=True)
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(self.FILE, "w", encoding="utf-8") as f:
+            json.dump({"pos": self.pos, "hits": self.hits, "regs": self.regs}, f)
+
+    @classmethod
+    def find(cls, regs):
+        """六個值依序出現、間隔固定 (1–12 格) 才算；也接受只放在高 / 低位元組，或乘以 10 的存法。"""
+        forms = {"原值": lambda v: v, "低位元組": lambda v: v & 0xFF, "高位元組": lambda v: v >> 8, "x10": lambda v: v / 10}
+        out = []
+        for a in sorted(regs):
+            for gap in range(1, 13):
+                at = [a + gap * i for i in range(6)]
+                if not all(x in regs for x in at):
+                    continue
+                for name, f in forms.items():
+                    if [f(regs[x]) for x in at] == cls.WANT:
+                        out.append({"start": a, "gap": gap, "form": name})
+                        break
+        return out[:5]
+
+    def summary(self):
+        blocks = []                          # 有回應的區段，例如 [[0, 124], [1000, 1124]]
+        for a in sorted(self.regs):
+            if blocks and a == blocks[-1][1] + 1:
+                blocks[-1][1] = a
+            else:
+                blocks.append([a, a])
+        return {"pos": self.pos, "end": self.END, "n": len(self.regs), "hits": self.hits, "blocks": blocks[:20]}
+
+
 # ---------------- BMS 旁聽 (背景執行緒，只接收) ----------------
 class BmsListener(threading.Thread):
     def __init__(self, port, avoid=lambda: None):
@@ -1256,6 +1321,7 @@ def main():
     acauto = AcAuto(cfg, thermo) if not a.once else None
     heater = HeaterAuto(cfg) if not a.once else None
     invset = InvSettingsWatch() if not a.once else None
+    toufind = TouFinder() if not a.once else None
     home = HomeWatch(cfg) if not a.once and cfg.get("home_watch", True) else None
     if home:
         home.start()
@@ -1301,6 +1367,8 @@ def main():
                 if invset.due():
                     invset.scan(inv_ser)
                 snap["inv_settings"] = invset.summary()
+                toufind.tick(inv_ser)
+                snap["tou_find"] = toufind.summary()
             except Exception as e:                   # noqa: BLE001  觀察設定出錯不能影響記錄與上傳
                 print(f"讀取逆變器設定錯誤：{e}", flush=True)
         if acauto:

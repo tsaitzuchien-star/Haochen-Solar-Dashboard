@@ -1126,11 +1126,19 @@ with tab_pi:
                 chg = "、".join(f"{c['t']} 第 {c['reg']} 格 {c['old']}→{c['new']}" for c in (ivs.get("changes") or [])[-6:])
                 iv_txt = (f"{ivs.get('scanned') or '等待下次讀取'} 讀到 {ivs['n']} 格；目前是 38 的：{'、'.join(v38) or '無'}；"
                           f"變動：{chg or '無'}")
+            tf = (live or {}).get("tou_find") or {}
+            tf_txt = "還沒開始"
+            if tf.get("end"):
+                hit = "、".join(f"第 {h['start']} 格起、間隔 {h['gap']}（{h['form']}）" for h in tf.get("hits") or [])
+                blk = "、".join(f"{x}–{y}" for x, y in tf.get("blocks") or [])
+                tf_txt = (f"{'已完成' if tf['pos'] >= tf['end'] else '進度 ' + str(round(tf['pos'] / tf['end'] * 100)) + '%'}；"
+                          f"讀到 {tf['n']} 格（{blk or '無'}）；找到：{hit or '無'}")
             st.markdown(f"""<div class="card" style="color:#CBD5E1; font-size:13px; line-height:1.7; margin-top:10px;">
               <b>🩺 診斷資訊</b>（只有家人連結看得到）<br>
               程式版本 <code>{_h.escape(str(pi.get("commit") or "—"))}</code>　自動更新 {_h.escape(str(pi.get("auto_update") or "還沒啟用"))}<br>
               小米雲端 {_h.escape(str(hm.get("login") or "—"))}　家電 {len(hm.get("devices") or [])} 台<br>
-              逆變器設定（只讀）{_h.escape(iv_txt)}
+              逆變器設定（只讀）{_h.escape(iv_txt)}<br>
+              搜尋 TOU 電量設定（只讀）{_h.escape(tf_txt)}
               <div style="font-family:monospace; font-size:12px; color:#94A3B8; background:#0F172A; border-radius:8px;
                    padding:8px 10px; margin-top:6px; white-space:pre-wrap; max-height:340px; overflow:auto;">{
                 _h.escape(chr(10).join(logs[-25:])) or "（還沒有紀錄）"}</div></div>""", unsafe_allow_html=True)
