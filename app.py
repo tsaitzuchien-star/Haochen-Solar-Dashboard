@@ -265,6 +265,11 @@ def merge_live_inverter(rec, live):
 
 _live_gid, _live_tok = get_secret("LIVE_GIST_ID"), get_secret("GIST_TOKEN")
 live = load_live_bms(_live_gid, _live_tok) if _live_gid and _live_tok else None
+# 放電下限由樹莓派自動調整：有讀到逆變器的實際設定就用實際的 (時間段 1–3 取最高)
+_tou = ((live or {}).get("tou") or {}).get("soc")
+if _tou and all(16 <= v <= 100 for v in _tou[:3]):
+    DISCHARGE_FLOOR = max(_tou[:3])
+battery_page.FLOOR = DISCHARGE_FLOOR
 try:
     s = with_fallback("realtime", fetch_realtime)
 except Exception as e:
@@ -424,11 +429,11 @@ if 0 < vbat < 49 and not stale and p_discharge > 0.05:
     red = vbat < 48.5
     c = "#EF4444" if red else "#F59E0B"
     if vbat < 48:
-        msg = f"電池電壓 {vbat:.1f} V，電池其實快沒電了（顯示的 {soc}% 偏高），請立即把放電下限 (SOC) 調高到 {soc}% 以上，讓台電接手供電，避免跌到 44.8 V 斷電保護"
+        msg = f"電池電壓 {vbat:.1f} V，電池其實快沒電了（顯示的 {soc}% 偏高），樹莓派會自動調高放電下限；10 分鐘後還在放電，請到面板把時間段 1–3 調到 {soc}% 以上，避免跌到 44.8 V 斷電保護"
     elif red:
-        msg = f"電池電壓 {vbat:.1f} V（每顆約 {vbat / 16:.2f} V），已接近沒電，請把放電下限 (SOC) 調高到目前電量 {soc}% 附近，讓台電接手供電"
+        msg = f"電池電壓 {vbat:.1f} V（每顆約 {vbat / 16:.2f} V），已接近沒電，樹莓派會自動調高放電下限；15 分鐘後還在放電，請到面板調到 {soc}% 附近"
     else:
-        msg = f"電池電壓 {vbat:.1f} V 偏低（顯示 {soc}%，實際可能更少），建議把放電下限 (SOC) 調高一些"
+        msg = f"電池電壓 {vbat:.1f} V 偏低（顯示 {soc}%，實際可能更少），樹莓派會視電壓自動調高放電下限"
     st.markdown(f'<div style="background:{c}1F; border:1px solid {c}; color:{c}; border-radius:10px; padding:10px 14px; '
                 f'font-size:15px; font-weight:600; margin:-4px 0 12px;">{"🔴" if red else "🟡"} {msg}</div>', unsafe_allow_html=True)
 
@@ -1119,34 +1124,17 @@ with tab_pi:
             import html as _h
             hm = (live or {}).get("home") or {}
             logs = pi.get("log") or []
-            ivs = (live or {}).get("inv_settings") or {}
-            iv_txt = "還沒讀到"
-            if ivs.get("n"):
-                v38 = [k for k, v in (ivs.get("soc_like") or {}).items() if v == 38]
-                chg = "、".join(f"{c['t']} 第 {c['reg']} 格 {c['old']}→{c['new']}" for c in (ivs.get("changes") or [])[-6:])
-                iv_txt = (f"{ivs.get('scanned') or '等待下次讀取'} 讀到 {ivs['n']} 格；目前是 38 的：{'、'.join(v38) or '無'}；"
-                          f"變動：{chg or '無'}")
-            tou = (live or {}).get("tou") or {}
+            tou, ta = (live or {}).get("tou") or {}, (live or {}).get("tou_auto") or {}
             tou_txt = "還沒讀到"
             if tou.get("soc"):
-                raw = tou.get("raw") or []
-                tou_txt = (f"{tou['t']}　" + "、".join(f"段{i + 1} {v}%" for i, v in enumerate(tou["soc"]))
-                           + f"　原始值（{tou['start']} 起）：" + " | ".join(" ".join(map(str, raw[i:i + 8])) for i in range(0, len(raw), 8)))
-            tf = (live or {}).get("tou_find") or {}
-            tf_txt = "還沒開始"
-            if tf.get("end"):
-                hit = "、".join(f"第 {h['start']} 格起、間隔 {h['gap']}（{h['form']}）" for h in tf.get("hits") or [])
-                blk = "、".join(f"{x}–{y}" for x, y in tf.get("blocks") or [])
-                tf_txt = (f"{'已完成' if tf['pos'] >= tf['end'] else '進度 ' + str(round(tf['pos'] / tf['end'] * 100)) + '%'}；"
-                          f"讀到 {tf['n']} 格（{blk or '無'}）；找到：{hit or '無'}")
+                tou_txt = (f"{tou['t']}　時間段 1–6：" + "、".join(f"{v}%" for v in tou["soc"])
+                           + f"　自動控制{'開啟' if ta.get('enabled') else '停用 ' + str(ta.get('disabled') or '')}"
+                           + (f"　每顆 {ta['cell']:.2f} V" if ta.get("cell") else "") + f"　上次調整：{ta.get('last') or '無'}")
             st.markdown(f"""<div class="card" style="color:#CBD5E1; font-size:13px; line-height:1.7; margin-top:10px;">
               <b>🩺 診斷資訊</b>（只有家人連結看得到）<br>
               程式版本 <code>{_h.escape(str(pi.get("commit") or "—"))}</code>　自動更新 {_h.escape(str(pi.get("auto_update") or "還沒啟用"))}<br>
               小米雲端 {_h.escape(str(hm.get("login") or "—"))}　家電 {len(hm.get("devices") or [])} 台<br>
-              逆變器設定（只讀）{_h.escape(iv_txt)}<br>
-              搜尋 TOU 電量設定（只讀）{_h.escape(tf_txt)}<br>
-              TOU 電量設定（只讀）{_h.escape(tou_txt)}<br>
-              試寫時間段 4：{_h.escape(" ".join(str(((live or {}).get("tou_test") or {}).get(k) or "") for k in ("t", "result")).strip() or "還沒啟用")}
+              放電下限 {_h.escape(tou_txt)}
               <div style="font-family:monospace; font-size:12px; color:#94A3B8; background:#0F172A; border-radius:8px;
                    padding:8px 10px; margin-top:6px; white-space:pre-wrap; max-height:340px; overflow:auto;">{
                 _h.escape(chr(10).join(logs[-25:])) or "（還沒有紀錄）"}</div></div>""", unsafe_allow_html=True)
