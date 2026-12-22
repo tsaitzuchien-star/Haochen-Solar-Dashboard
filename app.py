@@ -1145,7 +1145,8 @@ with tab_pi:
               小米雲端 {_h.escape(str(hm.get("login") or "—"))}　家電 {len(hm.get("devices") or [])} 台<br>
               逆變器設定（只讀）{_h.escape(iv_txt)}<br>
               搜尋 TOU 電量設定（只讀）{_h.escape(tf_txt)}<br>
-              TOU 電量設定（只讀）{_h.escape(tou_txt)}
+              TOU 電量設定（只讀）{_h.escape(tou_txt)}<br>
+              試寫時間段 4：{_h.escape(" ".join(str(((live or {}).get("tou_test") or {}).get(k) or "") for k in ("t", "result")).strip() or "還沒啟用")}
               <div style="font-family:monospace; font-size:12px; color:#94A3B8; background:#0F172A; border-radius:8px;
                    padding:8px 10px; margin-top:6px; white-space:pre-wrap; max-height:340px; overflow:auto;">{
                 _h.escape(chr(10).join(logs[-25:])) or "（還沒有紀錄）"}</div></div>""", unsafe_allow_html=True)
