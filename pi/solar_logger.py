@@ -305,8 +305,8 @@ def read_tou(ser):
 
 class TouWriteTest:
     """試寫一次：TOU 時間段 4 的電量 19 → 20 (功能碼 06，一次只寫一格)。
-    白天 9–17 點、現值真的是 19 才寫；「已試過」先存檔再寫，當機重開也不會寫第二次；寫完讀回六段比對。"""
-    REG, OLD, NEW, HOURS = TOU_SOC_REGS[3], 19, 20, (9, 17)
+    現值真的是 19 才寫；「已試過」先存檔再寫，當機重開也不會寫第二次；寫完讀回六段比對。"""
+    REG, OLD, NEW, HOURS = TOU_SOC_REGS[3], 19, 20, (0, 24)
     FILE = os.path.join(LOG_DIR, "tou_write_test.json")
 
     def __init__(self, cfg):
