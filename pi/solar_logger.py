@@ -6,7 +6,8 @@
   python pi/solar_logger.py           # 常駐執行 (install.sh 會設定成開機自動啟動)
   python pi/solar_logger.py --once    # 讀一次、印出結果後結束 (測試用)
 
-安全：逆變器只用 Modbus 讀取指令 (功能碼 03/04)；BMS 那條只接收、完全不發送。
+安全：逆變器用 Modbus 讀取指令 (功能碼 03/04)；唯一的寫入是 TouWriteTest (12/22 使用者同意)：
+只對 holding 10080 (TOU 時間段 4 的電量) 試寫一次 19 → 20。BMS 那條只接收、完全不發送。
 """
 import argparse
 import getpass
@@ -14,6 +15,7 @@ import csv
 import datetime as dt
 import json
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -299,6 +301,80 @@ def read_tou(ser):
         time.sleep(0.03)
     return {"soc": [vals[a - start] for a in TOU_SOC_REGS], "start": start, "raw": vals,
             "t": dt.datetime.now(TW).strftime("%m/%d %H:%M")}
+
+
+class TouWriteTest:
+    """試寫一次：TOU 時間段 4 的電量 19 → 20 (功能碼 06，一次只寫一格)。
+    白天 9–17 點、現值真的是 19 才寫；「已試過」先存檔再寫，當機重開也不會寫第二次；寫完讀回六段比對。"""
+    REG, OLD, NEW, HOURS = TOU_SOC_REGS[3], 19, 20, (9, 17)
+    FILE = os.path.join(LOG_DIR, "tou_write_test.json")
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        try:
+            with open(self.FILE, encoding="utf-8") as f:
+                self.st = json.load(f)
+        except FileNotFoundError:
+            self.st = {}
+        except (OSError, ValueError):
+            self.st = {"done": True, "result": "紀錄檔讀不到，為了安全不寫入"}
+
+    def save(self):
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(self.FILE, "w", encoding="utf-8") as f:
+            json.dump(self.st, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+
+    @classmethod
+    def _write(cls, ser):
+        req = struct.pack(">BBHH", 1, 6, cls.REG, cls.NEW)
+        req += inv.crc16(req)
+        ser.reset_input_buffer()
+        ser.write(req)
+        resp = ser.read(8)
+        if resp == req:
+            return "逆變器回覆已接受"
+        if len(resp) >= 5 and resp[1] == 0x86:
+            return f"逆變器拒絕（代碼 {resp[2]}）"
+        return "逆變器沒有正確回覆"
+
+    def tick(self, ser, tou):
+        if self.st.get("done") or not tou or not self.HOURS[0] <= dt.datetime.now(TW).hour < self.HOURS[1]:
+            return
+        before = read_tou(ser)                     # 寫之前再讀一次最新的
+        if not before:
+            return                                 # 這次讀不到，下一分鐘再看 (還沒寫過)
+        at = self.REG - before["start"]
+        self.st = {"done": True, "t": dt.datetime.now(TW).strftime("%m/%d %H:%M"), "result": "已開始，結果未知"}
+        self.save()                                # 存檔失敗會丟出例外，就不會寫
+        if before["raw"][at] != self.OLD:
+            self.st["result"] = f"沒有寫入：時間段 4 現在是 {before['raw'][at]}%，不是 {self.OLD}%"
+        else:
+            reply = self._write(ser)
+            after = None
+            for _ in range(3):
+                time.sleep(2)
+                after = read_tou(ser)
+                if after:
+                    break
+            if not after:
+                self.st["result"] = f"{reply}，但讀不回來，請看面板確認"
+            else:
+                diff = {before["start"] + i: (a, b) for i, (a, b) in enumerate(zip(before["raw"], after["raw"])) if a != b}
+                if diff == {self.REG: (self.OLD, self.NEW)}:
+                    self.st["result"] = f"成功：時間段 4 從 {self.OLD}% 變成 {self.NEW}%，其他格子都沒變（{reply}）"
+                elif not diff:
+                    self.st["result"] = f"沒有生效：六段都沒變（{reply}）"
+                else:
+                    self.st["result"] = "結果不如預期，請看面板：" + "、".join(f"第 {k} 格 {a}→{b}" for k, (a, b) in diff.items())
+        self.save()
+        print(f"TOU 試寫：{self.st['result']}", flush=True)
+        send_line(self.cfg, f"🔧 逆變器試寫（只寫這一次）\n{self.st['result']}。\n請到面板看時間段 4 的電量是不是一樣。"
+                            f"\n（樹莓派 {self.st['t']}）")
+
+    def summary(self):
+        return self.st if self.st.get("done") else {"result": f"還沒試寫，等 {self.HOURS[0]}:00–{self.HOURS[1]}:00 執行"}
 
 
 # ---------------- BMS 旁聽 (背景執行緒，只接收) ----------------
@@ -1339,6 +1415,7 @@ def main():
     heater = HeaterAuto(cfg) if not a.once else None
     invset = InvSettingsWatch() if not a.once else None
     toufind = TouFinder() if not a.once else None
+    toutest = TouWriteTest(cfg) if not a.once else None
     home = HomeWatch(cfg) if not a.once and cfg.get("home_watch", True) else None
     if home:
         home.start()
@@ -1387,6 +1464,8 @@ def main():
                 toufind.tick(inv_ser)
                 snap["tou_find"] = toufind.summary()
                 snap["tou"] = read_tou(inv_ser)
+                toutest.tick(inv_ser, snap["tou"])
+                snap["tou_test"] = toutest.summary()
             except Exception as e:                   # noqa: BLE001  觀察設定出錯不能影響記錄與上傳
                 print(f"讀取逆變器設定錯誤：{e}", flush=True)
         if acauto:
