@@ -53,6 +53,20 @@ def grid_rate_kw(times, eto, now_t):
     return rate
 
 
+def inverter_carrying(out_w, pv_w, dis_w, chg_w):
+    """家裡用電現在是不是全由逆變器 (太陽能 + 電池) 供應；是的話台電就是 0，不用等購電累計的推算慢慢歸零。
+    台電直供時逆變器切旁路、輸出接近 0；太陽能不夠由台電補時電池不會放電。所以輸出夠大，而且
+    電池正在放電且兩者加起來供得起輸出，或太陽能有剩在充電 (扣掉約一成轉換損失)，就代表沒有用台電。"""
+    if out_w < 200:
+        return False
+    return (dis_w >= 50 and pv_w + dis_w >= out_w * 0.9) or (chg_w >= max(100, pv_w * 0.12) and pv_w > out_w)
+
+
+def grid_now_kw(times, eto, now_t, out_w, pv_w, dis_w, chg_w):
+    """「現在」的台電供電 (kW)：購電累計推算的是前一段時間的平均，逆變器已接手時直接歸零。"""
+    return 0.0 if inverter_carrying(out_w, pv_w, dis_w, chg_w) else grid_rate_kw(times, eto, now_t)
+
+
 def rows_to_curve(rows):
     """Growatt queryHistoricalData 的 datas → 5 分鐘資料表 (kW / % / V / °C)，並補上台電供電、充電功率與電量跳動的修正。"""
     g = lambda x, k: float(x.get(k) or 0)

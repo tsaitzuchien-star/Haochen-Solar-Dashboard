@@ -35,7 +35,7 @@ importlib.reload(home_map)
 importlib.reload(house_3d)
 importlib.reload(home_overview)
 power_flow_html = power_flow.power_flow_html
-from solar_core import (CAPACITY_KWP, TW_TZ, analyze_curve, grid_buy_kw, grid_rate_kw, rows_to_curve,  # noqa: E402
+from solar_core import (CAPACITY_KWP, TW_TZ, analyze_curve, grid_buy_kw, rows_to_curve,  # noqa: E402
                         soc_jumps, solar_charge_kw, solar_surplus, sun_shape)
 
 # ==========================================
@@ -307,7 +307,9 @@ p_buy = grid_buy_kw(f("pacToUserTotal"), f("plocalLoadTotal"), f("ppv"), f("pdis
 if not curve.empty and "eto_user" in curve:
     now_naive = last_update.replace(tzinfo=None)
     hist = curve[curve["time"] < now_naive]
-    rate = grid_rate_kw(list(hist["time"]) + [now_naive], list(hist["eto_user"]) + [f("etoUserToday")], now_naive)
+    rate = solar_core.grid_now_kw(list(hist["time"]) + [now_naive], list(hist["eto_user"]) + [f("etoUserToday")], now_naive,
+                                  f("plocalLoadTotal"), f("ppv"), f("pdischarge1"),
+                                  solar_charge_kw(p_charge, p_discharge, pv_kw, f("plocalLoadTotal") / 1000, f("pacToGridTotal") / 1000) * 1000)
     if solar_surplus(f("ppv"), f("pcharge1")):   # 太陽能正在幫電池充電：電有剩，台電一定已停止供電 (累計量要等跳格才會反應)
         rate = 0.0
     if rate > p_buy:
@@ -367,6 +369,8 @@ elif pv_kw > 0.05 and p_buy > 0.05:
     status = f"☀️ 太陽能 {pv_kw:.1f} kW 不夠用，台電即時補上 {p_buy:.1f} kW"
 elif pv_kw > 0.05 and p_charge > 0.05:
     status = f"☀️ 太陽能供電中，同時為電池充電 {p_charge:.1f} kW（電量 {soc}%）"
+elif pv_kw > 0.05 and p_discharge > 0.05:
+    status = f"☀️ 太陽能 {pv_kw:.1f} kW + 電池 {p_discharge:.1f} kW 一起供電（剩 {soc}%）"
 elif pv_kw > 0.05:
     status = f"☀️ 太陽能供電中（{pv_kw:.1f} kW）"
 elif p_buy > 0.05 and p_buy >= p_discharge:
@@ -399,6 +403,11 @@ def live_strip():
     pv, out, sell, buy = inv["pv_w"] / 1000, inv["out_w"] / 1000, max(inv["sell_w"], 0) / 1000, max(inv["buy_w"], 0) / 1000
     dis = solar_core.battery_discharge_kw(max(inv["dis_w"], 0) / 1000, pv, out)
     chg = solar_core.solar_charge_kw(0.0, dis, pv, out, sell)
+    if not curve.empty and "eto_user" in curve:   # 逆變器量不到台電直供 (buy_w 恆為 0)，跟標題用同一個推算
+        tn = t.astimezone(TW_TZ).replace(tzinfo=None)
+        h = curve[curve["time"] < tn]
+        buy = max(buy, solar_core.grid_now_kw(list(h["time"]) + [tn], list(h["eto_user"]) + [f("etoUserToday")], tn,
+                                              inv["out_w"], inv["pv_w"], max(inv["dis_w"], 0), chg * 1000))
     packs = lv.get("packs") or []
     soc_v = (sum(p["remain_ah"] / p["full_ah"] for p in packs if p.get("full_ah")) / len(packs) * 100) if packs else inv["soc"]
     bat_txt, bat_c = ((f"充 {chg:.2f}", "#34D399") if chg > 0.05 else (f"放 {dis:.2f}", "#60A5FA") if dis > 0.05 else ("待機", "#94A3B8"))
@@ -556,7 +565,7 @@ if _hw_fresh:
     elif 15 <= _hm < 16.5:
         _txt, _c = ("✅ 今天已經加熱夠了" if _m >= 50 else "⚪ 待命"), "#34D399" if _m >= 50 else "#64748B"
     else:
-        _txt, _c = "⚪ 關閉：明天 9:00 起有多的太陽能就自動加熱（陰天 15:00 保底 1 小時）", "#64748B"
+        _txt, _c = f"⚪ 關閉：{'今天' if _hm < 9 else '明天'} 9:00 起有多的太陽能就自動加熱（陰天 15:00 保底 1 小時）", "#64748B"
     st.markdown(f'<div style="border:1px solid {_c}55; background:{_c}14; border-radius:10px; padding:8px 14px; margin:0 0 10px; '
                 f'font-size:14px; color:#E2E8F0;">♨️ <b>熱水器</b> {_txt} · 今天已加熱 {_m:.0f} 分鐘'
                 f'<span style="color:#64748B; font-size:12px;">（樹莓派自動控制）</span></div>', unsafe_allow_html=True)
