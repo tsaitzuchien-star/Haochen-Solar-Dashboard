@@ -462,8 +462,9 @@ SOC_V_CEILING = [(3.10, 5), (3.18, 10), (3.22, 20), (3.25, 30)]
 CELL_SAG_PER_A = 0.0015      # 放電時每組每 1 A 電流，每顆電壓約被拉低 1.5 mV
 
 
-def soc_voltage_check(soc, vbat, dis_kw, chg_kw=0.0):
-    """回傳 None (正常) 或 dict(level=red/orange, soc_max=電壓推估電量上限, cell_v, msg, action)。
+def soc_voltage_check(soc, vbat, dis_kw, chg_kw=0.0, floor=None, auto=None):
+    """回傳 None (正常) 或 dict(level=red/orange, soc_max=電壓推估電量上限, cell_v, msg, action, handled)。
+    floor = 逆變器目前的放電下限、auto = 樹莓派自動控制是否開啟 (None = 不知道)；handled = 樹莓派會處理，使用者不用動手。
     充電中電壓會被抬高，不判斷。"""
     if not vbat or vbat < 30 or chg_kw > 0.1:
         return None
@@ -479,10 +480,21 @@ def soc_voltage_check(soc, vbat, dis_kw, chg_kw=0.0):
     else:
         return None
     floor_now = min(95, int(soc // 5 * 5 + 5))
+    handled = bool(auto) and floor is not None
+    if handled and soc <= floor:
+        action = f"已經到樹莓派設定的放電下限 {floor}%，由台電接手，不用你動手"
+    elif handled and soc < floor + 5:                    # 跟樹莓派 TouAuto 一樣：差 5% 以上才會再調高
+        action = f"樹莓派已把放電下限設在 {floor}%，再降 {soc - floor}% 就由台電接手，不用你動手"
+    elif handled:
+        action = f"電壓持續偏低約 10 分鐘，樹莓派就會自動調高放電下限（現在 {floor}%），不用你動手；調不成會用 LINE 通知"
+    elif auto is False:
+        action = f"樹莓派的自動控制目前停用，請到逆變器面板把時間段 1–3 的電量調到 {floor_now}%"
+    else:
+        action = (f"樹莓派會依電壓自動調整放電下限；15 分鐘後電池還在放電，"
+                  f"再請你到逆變器面板把時間段 1–3 的電量調到 {floor_now}%")
     return {
         "level": level, "soc_max": soc_max, "cell_v": cell,
         "msg": (f"電量顯示 {soc}%，但電池電壓 {vbat:.1f} V（每顆約 {cell:.2f} V）只對得上約 {soc_max}% 以下，"
                 f"BMS 電量偏高{'，電池其實快沒電了' if level == 'red' else ''}"),
-        "action": (f"樹莓派會依電壓自動調高放電下限，讓台電接手。15 分鐘內沒收到「放電下限已調成」的 LINE，"
-                   f"再請你到逆變器面板把時間段 1–3 的電量調到 {floor_now}%"),
+        "action": action, "handled": handled,
     }
