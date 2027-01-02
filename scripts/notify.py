@@ -35,7 +35,7 @@ FLOOR = int(os.environ.get("BATT_FLOOR") or C.DISCHARGE_FLOOR)        # 放電�
 SITE = "https://haochen-solar-dashboard.streamlit.app/"
 STATE = ROOT / "data" / "notify_state.json"
 MAX_PER_DAY = 6
-COOLDOWN_H = {"pi_down": 3, "offline": 6, "lowv": 6, "calib": 24, "fault": 6, "socv": 6, "socv_red": 2}
+COOLDOWN_H = {"pi_down": 3, "offline": 6, "lowv": 6, "calib": 24, "fault": 6, "socv_red": 2}
 
 
 def growatt(endpoint, **data):
@@ -135,7 +135,7 @@ def main():
             msgs.append(("offline", f"⚠️ 逆變器已經 {age:.0f} 分鐘沒有回傳資料，請檢查逆變器與採集器網路。\n{SITE}"))
         if 0 < vbat < 48.5 and dis > 0.05 and due("lowv", COOLDOWN_H["lowv"]):
             msgs.append(("lowv", f"🔴 電池電壓 {vbat:.1f} V（顯示 {soc}%），每顆約 {vbat / 16:.2f} V，電池其實快沒電了。"
-                                 f"建議把放電下限調高到 {soc}% 左右，讓台電接手。"))
+                                 f"樹莓派會自動調高放電下限讓台電接手；15 分鐘後還在放電，再到面板把時間段 1–3 調到 {soc}% 左右。"))
         # 故障 / 警告碼：出現新的代碼立刻推播 (同一組代碼 6 小時內不重發)，恢復正常時也通知一次
         faults = C.fault_codes(rt)
         sig = ",".join(f"{k}={v}" for k, _, v in faults)
@@ -145,10 +145,10 @@ def main():
         elif not faults and state.get("fault_sig"):
             msgs.append(("fault_clear", "✅ 逆變器的故障 / 警告碼已經恢復正常。"))
         state["fault_sig"] = sig
-        # SOC 與電壓落差 (BMS 偏高)：顯示 30% 但電壓已掉到 50 V 這類情況，馬上推播並說明怎麼處理
+        # SOC 與電壓落差 (BMS 偏高)：樹莓派會自動調放電下限，只有電池真的快沒電 (red) 才推播；輕微落差只在網頁顯示
         sv = C.soc_voltage_check(soc, vbat, dis, f("pcharge1") / 1000)
-        if sv and due("socv", COOLDOWN_H["socv_red" if sv["level"] == "red" else "socv"]):
-            msgs.append(("socv", f"{'🔴' if sv['level'] == 'red' else '🟠'} SOC 與電壓有落差\n{sv['msg']}。\n👉 {sv['action']}。\n{SITE}"))
+        if sv and sv["level"] == "red" and due("socv", COOLDOWN_H["socv_red"]):
+            msgs.append(("socv", f"🔴 SOC 與電壓有落差\n{sv['msg']}。\n👉 {sv['action']}。\n{SITE}"))
         # 充滿後休息時每顆會回落到 3.38~3.40 V (54 V 上下) 屬正常；只有白天、有太陽能、電壓卻低於 53.6 V 才是 BMS 偏高
         if (soc >= 99 and 0 < vbat < 53.6 and dis < 0.1 and f("pcharge1") < 500 and 9 <= now.hour < 15
                 and due("calib", COOLDOWN_H["calib"])):

@@ -447,11 +447,22 @@ if 0 < vbat < 49 and not stale and p_discharge > 0.05:
                 f'font-size:15px; font-weight:600; margin:-4px 0 12px;">{"🔴" if red else "🟡"} {msg}</div>', unsafe_allow_html=True)
 
 # SOC 與電壓落差：顯示的電量明顯高於電壓對得上的電量 (BMS 偏高)，在首頁最上面提醒並說明怎麼處理
-_sv = solar_core.soc_voltage_check(soc, vbat, p_discharge, p_charge) if not stale else None
+# 樹莓派資料 15 分鐘內有效時帶入目前的放電下限與自動控制狀態，說明才會跟實際一致；樹莓派已經在處理就用灰色說明，不當警告
+_ta, _tou_soc = {}, []
+try:
+    if live and (datetime.now(TW_TZ) - datetime.fromisoformat(live["time"])).total_seconds() < 900:
+        _ta, _tou_soc = live.get("tou_auto") or {}, (live.get("tou") or {}).get("soc") or []
+except (KeyError, TypeError, ValueError):
+    pass
+_sv = (solar_core.soc_voltage_check(soc, vbat, p_discharge, p_charge, max(_tou_soc[:3]) if _tou_soc else None, _ta.get("enabled"))
+       if not stale else None)
 if _sv:
-    _c = "#EF4444" if _sv["level"] == "red" else "#F59E0B"
+    _calm = _sv["handled"] and _sv["level"] != "red"
+    _c = "#94A3B8" if _calm else "#EF4444" if _sv["level"] == "red" else "#F59E0B"
+    _icon = "🤖" if _calm else "🔴" if _sv["level"] == "red" else "🟠"
+    _ttl = "樹莓派控制放電中" if _calm else "SOC 與電壓有落差"
     st.markdown(f'<div style="background:{_c}1F; border:1px solid {_c}; color:{_c}; border-radius:10px; padding:10px 14px; '
-                f'font-size:15px; font-weight:600; margin:-4px 0 12px;">{"🔴" if _sv["level"] == "red" else "🟠"} SOC 與電壓有落差：{_sv["msg"]}'
+                f'font-size:15px; font-weight:600; margin:-4px 0 12px;">{_icon} {_ttl}：{_sv["msg"]}'
                 f'<div style="font-weight:400; font-size:14px; margin-top:4px; color:#F1F5F9;">👉 {_sv["action"]}</div></div>',
                 unsafe_allow_html=True)
 
